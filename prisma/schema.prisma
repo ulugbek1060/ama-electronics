@@ -1,0 +1,158 @@
+// Sotuvchi Oga Bot — ma'lumotlar modeli
+// Oqim: mijoz (Instagram → bot) → til → telefon → bo'lim → mahsulot nomi → zakaz guruhga → sotuvchi qabul qiladi
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id         BigInt   @id // Telegram user ID
+  username   String?
+  fullName   String   @map("full_name")
+  phone      String? // Telegram akkauntiga ulangan raqam (request_contact)
+  lang       String? // uz | uz-Cyrl | ru ; null = hali tanlanmagan
+  source     String? // qayerdan kelgan: ig, tg, ... (birinchi kirishdagi deep link)
+  isBanned   Boolean  @default(false) @map("is_banned")
+  createdAt  DateTime @default(now()) @map("created_at")
+  lastSeenAt DateTime @default(now()) @map("last_seen_at")
+
+  orders       Order[]       @relation("ClientOrders")
+  takenOrders  Order[]       @relation("SellerOrders")
+  joinRequests JoinRequest[]
+  contacts     OrderContact[]
+  state        UserState?
+  admin        Admin?
+
+  @@index([username])
+  @@index([phone])
+  @@map("users")
+}
+
+model Category {
+  id         Int     @id @default(autoincrement())
+  slug       String  @unique
+  nameUz     String  @map("name_uz")
+  nameUzCyrl String  @map("name_uz_cyrl")
+  nameRu     String  @map("name_ru")
+  emoji      String  @default("")
+  sortOrder  Int     @default(0) @map("sort_order")
+  isActive   Boolean @default(true) @map("is_active")
+
+  groups Group[]
+  orders Order[]
+
+  @@index([sortOrder])
+  @@map("categories")
+}
+
+model Group {
+  id           Int      @id @default(autoincrement())
+  categoryId   Int      @unique @map("category_id")
+  chatId       BigInt   @map("chat_id")
+  threadId     Int?     @map("thread_id") // forum mavzusi (Topics) varianti uchun
+  title        String
+  inviteLink   String?  @map("invite_link")
+  isPublic     Boolean  @default(false) @map("is_public")
+  botIsAdmin   Boolean  @default(true) @map("bot_is_admin")
+  membersCount Int      @default(0) @map("members_count")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  category     Category      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  joinRequests JoinRequest[]
+
+  @@index([chatId])
+  @@map("groups")
+}
+
+enum OrderStatus {
+  new // guruhga yuborilgan, sotuvchi kutilmoqda
+  taken // sotuvchi qabul qildi
+  cancelled // mijoz bekor qildi
+  sold // sotuvchi «✅ Sotildi» deb yopdi
+}
+
+model Order {
+  id             Int         @id @default(autoincrement())
+  userId         BigInt      @map("user_id")
+  categoryId     Int         @map("category_id")
+  product        String
+  phone          String
+  status         OrderStatus @default(new)
+  source         String?
+  sellerId       BigInt?     @map("seller_id")
+  groupChatId    BigInt?     @map("group_chat_id")
+  groupMessageId Int?        @map("group_message_id")
+  createdAt      DateTime    @default(now()) @map("created_at")
+  takenAt        DateTime?   @map("taken_at")
+  soldAt         DateTime?   @map("sold_at")
+
+  user     User     @relation("ClientOrders", fields: [userId], references: [id], onDelete: Cascade)
+  seller   User?    @relation("SellerOrders", fields: [sellerId], references: [id], onDelete: SetNull)
+  category Category @relation(fields: [categoryId], references: [id])
+  contacts OrderContact[]
+
+  @@index([userId, createdAt])
+  @@index([status, categoryId])
+  @@index([sellerId])
+  @@map("orders")
+}
+
+model JoinRequest {
+  id        Int       @id @default(autoincrement())
+  userId    BigInt    @map("user_id")
+  groupId   Int       @map("group_id")
+  status    String // approved | declined
+  createdAt DateTime  @default(now()) @map("created_at")
+  decidedAt DateTime? @map("decided_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, createdAt])
+  @@map("join_requests")
+}
+
+model Admin {
+  userId BigInt @id @map("user_id")
+  role   String @default("admin")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("admins")
+}
+
+model UserState {
+  userId    BigInt   @id @map("user_id")
+  step      String
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_state")
+}
+
+model Setting {
+  key   String @id
+  value String
+
+  @@map("settings")
+}
+
+/// Guruhda «💬 Mijozga yozish» tugmasini bosgan foydalanuvchilar
+model OrderContact {
+  orderId   Int      @map("order_id")
+  userId    BigInt   @map("user_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([orderId, userId])
+  @@map("order_contacts")
+}

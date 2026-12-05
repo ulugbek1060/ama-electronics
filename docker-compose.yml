@@ -1,0 +1,60 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://oga:${POSTGRES_PASSWORD:-oga}@postgres:5432/oga
+      REDIS_URL: redis://redis:6379
+      PANEL_HOST: 0.0.0.0 # konteyner ichida; tashqariga faqat 127.0.0.1 orqali chiqadi
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${PORT:-8080}:${PORT:-8080}" # faqat webhook rejimida kerak
+      - "127.0.0.1:${PANEL_PORT:-3000}:${PANEL_PORT:-3000}" # web panel (nginx + HTTPS orqali oching)
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: oga
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oga}
+      POSTGRES_DB: oga
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U oga -d oga"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+
+  # Kunlik zaxira nusxa (pg_dump), 7 kun saqlanadi — ./backups papkasida
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-oga}
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: >
+      sh -c 'while true; do
+        pg_dump -h postgres -U oga oga | gzip > /backups/oga-$$(date +%F).sql.gz;
+        find /backups -name "oga-*.sql.gz" -mtime +7 -delete;
+        sleep 86400;
+      done'
+
+volumes:
+  pgdata:
+  redisdata:

@@ -1,0 +1,117 @@
+# O'zbek (lotin) — asosiy til
+
+lang-choose = 🌐 Tilni tanlang · Тилни танланг · Выберите язык
+
+## Umumiy
+main-title =
+    <b>Sotuvchi Oga</b> — kerakli texnikani yozing, sotuvchilar o'zlari sizga taklif bilan yozishadi.
+btn-order = 🛒 Zakaz berish
+btn-my = 📋 Mening zakazlarim
+btn-settings = ⚙️ Sozlamalar
+btn-back = ⬅️ Orqaga
+btn-home = 🏠 Bosh menyu
+btn-cancel = ❌ Bekor qilish
+not-understood = Tushunmadim 🙂 Bosh menyu uchun /start bosing.
+rate-limited = Biroz sekinroq 🙂
+error-generic = Xatolik yuz berdi. Qayta urinib ko'ring.
+
+## Telefon
+phone-ask = 📱 Telegram raqamingizni ulashing — sotuvchilar siz bilan shu raqam orqali bog'lanadi. Pastdagi tugmani bosing 👇
+btn-send-phone = 📱 Raqamni ulashish
+phone-saved = ✅ Raqam saqlandi
+phone-own-only = Iltimos, o'zingizning raqamingizni pastdagi tugma orqali yuboring 👇
+
+## Zakaz
+choose-cat = 📂 Qaysi bo'lim kerak?
+ask-product =
+    <b>{ $category }</b>
+
+    ✏️ Qanday mahsulot kerak? Nomini yozing.
+    Masalan: iPhone 13 Pro 256GB, MacBook Air M2
+product-invalid = Mahsulot nomi 2 dan 200 belgigacha bo'lishi kerak.
+confirm =
+    Zakazingizni tekshiring:
+
+    📂 Bo'lim: { $category }
+    🔎 Mahsulot: <b>{ $product }</b>
+    📞 Telefon: { $phone }
+btn-confirm = ✅ Tasdiqlash
+btn-change-product = ✏️ O'zgartirish
+order-sent = ✅ Sizning <b>#{ $id }</b> zakazingiz qabul qilindi! Birozdan so'ng sotuvchilarimiz siz bilan aloqaga chiqadi.
+order-taken-client = 🤝 <b>#{ $id }</b> zakazingiz bo'yicha sotuvchi topildi: { $seller }. U hozir siz bilan bog'lanadi.
+btn-write-seller = ✉️ Sotuvchiga yozish
+order-limit = Bugun { $limit } ta zakaz berdingiz. Ertaga yana urinib ko'ring.
+order-duplicate = Bu zakaz so'nggi 24 soat ichida yuborilgan. Sotuvchilar javobini kuting.
+order-banned = ⛔ Siz bloklangansiz.
+order-no-group = Bu bo'lim hozircha ishlamayapti. Boshqa bo'limni tanlang yoki keyinroq urinib ko'ring.
+order-bad-word = Matnda taqiqlangan so'z bor: «{ $word }». Iltimos, o'zgartiring.
+order-group-error = Zakazni yuborib bo'lmadi. Admin xabardor qilindi, keyinroq urinib ko'ring.
+
+## Mening zakazlarim
+my-empty = Sizda hali zakaz yo'q.
+my-title = 📋 Mening zakazlarim
+status-new = ⏳ Sotuvchi kutilmoqda
+status-taken = 🤝 Qabul qilindi
+status-cancelled = ❌ Bekor qilingan
+btn-cancel-order = ❌ #{ $id } ni bekor qilish
+order-cancelled = Zakaz bekor qilindi
+order-not-found = Zakaz topilmadi
+
+## Sozlamalar
+settings-title =
+    ⚙️ <b>Sozlamalar</b>
+
+    🌐 Til: O'zbek (lotin)
+    📱 Telefon: { $phone }
+not-set = —
+btn-change-lang = 🌐 Tilni o'zgartirish
+btn-change-phone = 📱 Raqamni o'zgartirish
+
+## Sotuvchilar guruhi
+group-order =
+    🆕 <b>Zakaz #{ $id }</b>
+
+    📂 { $category }
+    🔎 <b>{ $product }</b>
+    📞 { $phone }
+    👤 { $client } · ID: <code>{ $userId }</code>
+btn-take = ✅ Qabul qilish
+group-order-taken = ✅ Qabul qildi: { $seller }
+group-order-cancelled = ❌ Mijoz zakazni bekor qildi
+btn-write-client = 💬 Mijozga yozish
+take-ok = ✅ Zakaz sizniki! Mijozga yozing.
+take-already = Bu zakazni boshqa sotuvchi allaqachon qabul qilgan.
+take-cancelled = Bu zakaz bekor qilingan.
+seller-dm =
+    🤝 Siz <b>#{ $id }</b> zakazni qabul qildingiz.
+
+    🔎 { $product }
+    📞 { $phone }
+    👤 { $client }
+join-welcome =
+    👋 <b>{ $title }</b> guruhiga xush kelibsiz!
+
+    { $rules }
+order-sold-client = 🎉 <b>#{ $id }</b> zakazingiz yakunlandi. Xaridingiz uchun rahmat!
+btn-order-again = 🛒 Yana zakaz berish
+btn-support = ☎️ Aloqa
+status-sold = 🎉 Yakunlangan
+btn-sold = ✅ Sotildi
+btn-release = ↩️ Boshqa sotuvchiga
+group-order-sold = 🎉 Sotildi
+not-your-order = Bu zakazni boshqa sotuvchi qabul qilgan.
+sold-ok = 🎉 Zakaz yopildi. Rahmat!
+released-ok = ↩️ Zakaz yana boshqa sotuvchilarga ochildi.
+menu-hint = 👇 Pastdagi menyudan foydalaning
+group-order-contacted = 📞 Bog'landi: { $names }
+contact-sent = 📩 Mijoz ma'lumotlari shaxsiy chatingizga yuborildi
+contact-closed = Bu zakaz yopilgan.
+contact-dm =
+    💬 <b>#{ $id }</b> zakaz mijozi
+
+    🔎 { $product }
+    📞 { $phone }
+    👤 { $client }
+btn-contact-client = 📞 Mijoz bilan bog'lanish
+contact-updated = Tugma yangilandi — «📞 Mijoz bilan bog'lanish» ni qayta bosing.
+btn-open-client = 👤 Mijoz profilini ochish
