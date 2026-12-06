@@ -336,7 +336,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
               <input type="hidden" name="banned" value="${u.isBanned ? "0" : "1"}">
               ${u.isBanned
                 ? html`<button>${icon("checkCircle")}Blokdan chiqarish</button>`
-                : html`<button class="danger" onclick="return confirm('Bloklansinmi? U zakaz bera olmaydi va sotuvchi guruhlaridan chiqariladi.')">${icon("ban")}Bloklash</button>`}
+                : html`<button class="danger" onclick="return confirm('Bloklansinmi? U zakaz bera olmaydi va sotuvchi kanallaridan chiqariladi.')">${icon("ban")}Bloklash</button>`}
             </form>
           </div>
         </div>
@@ -374,9 +374,9 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         html`${heading("folder", "Kategoriyalar")}
         ${flashFrom(c)}
         <div class="toolbar"><a class="btn primary" href="/categories/new">${icon("plus")}Yangi kategoriya</a>
-          <span class="muted small">Guruh ulash: sotuvchilar guruhida botni admin qilib <code>/link</code> yozing.</span></div>
+          <span class="muted small">Kanal ulash: botni sotuvchilar kanaliga admin qiling — bot sizga bo'lim tanlashni yuboradi (yoki kanalda <code>/link</code>).</span></div>
         <div class="scroll"><table>
-          <tr><th></th><th>Nomi</th><th>Guruh</th><th class="num">Zakazlar</th><th>Holat</th><th>Instagram havolasi</th><th></th></tr>
+          <tr><th></th><th>Nomi</th><th>Kanal</th><th class="num">Zakazlar</th><th>Holat</th><th>Instagram havolasi</th><th></th></tr>
           ${cats.map((x, i) => {
             const g = x.groups[0];
             const link = `https://t.me/${botUsername}?start=ig_cat_${x.slug}`;
@@ -450,7 +450,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     const max = await prisma.category.aggregate({ _max: { sortOrder: true } });
     await prisma.category.create({ data: { ...v, sortOrder: (max._max.sortOrder ?? 0) + 10 } });
     invalidateCatalog();
-    return back(c, "/categories", `«${v.nameUz}» qo'shildi. Endi uning guruhida /link yozing.`);
+    return back(c, "/categories", `«${v.nameUz}» qo'shildi. Endi uning kanaliga botni admin qiling.`);
   });
 
   app.get("/categories/:id{[0-9]+}/edit", async (c) => {

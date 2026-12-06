@@ -30,7 +30,7 @@ export async function findUsers(query: string): Promise<User[]> {
   return prisma.user.findMany({ where: { OR: or }, take: 5 });
 }
 
-/** Ban bitta joydan: bot bloklaydi va barcha sotuvchi guruhlaridan chiqaradi. */
+/** Ban bitta joydan: bot bloklaydi va barcha sotuvchi kanallaridan chiqaradi. */
 export async function setBanned(api: Api, userId: bigint, banned: boolean): Promise<void> {
   await prisma.user.update({ where: { id: userId }, data: { isBanned: banned } });
   const groups = await prisma.group.findMany({ select: { chatId: true } });

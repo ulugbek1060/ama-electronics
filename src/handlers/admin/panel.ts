@@ -28,7 +28,7 @@ const SETTING_LABELS: Record<SettingKey, string> = {
   daily_limit: "Kunlik zakaz limiti (1 mijoz)",
   banned_words: "Taqiqlangan so'zlar (vergul bilan, o'chirish uchun «-»)",
   support_text: "☎️ Aloqa tugmasi matni (masalan telefon yoki @username; o'chirish uchun «-»)",
-  group_rules: "Sotuvchilar guruhi qoidalari",
+  group_rules: "Sotuvchilar kanali qoidalari",
 };
 
 const back = (data = "a") => new InlineKeyboard().text("⬅️ Orqaga", data);
@@ -42,7 +42,7 @@ async function showHome(ctx: Ctx): Promise<void> {
     .text(`📦 Zakazlar (${waiting} kutilmoqda)`, "a:o")
     .row()
     .text("🗂 Bo'limlar", "a:cats")
-    .text("👥 Guruhlar", "a:grps")
+    .text("📢 Kanallar", "a:grps")
     .row()
     .text("🔎 Foydalanuvchilar", "a:u")
     .text("⚙️ Sozlamalar", "a:set")
@@ -147,7 +147,7 @@ adm.callbackQuery("a:ca", async (ctx) => {
   inputs.set(ctx.dbUser.id.toString(), { kind: "cat_add" });
   await render(
     ctx,
-    "➕ Yangi bo'lim. Bitta xabarda yuboring:\n\n<code>slug | emoji | Nomi | Номи | Название</code>\n\nMasalan:\n<code>televizor | 📺 | Televizorlar | Телевизорлар | Телевизоры</code>\n\nKeyin shu bo'lim uchun guruh oching va unda /link yozing.",
+    "➕ Yangi bo'lim. Bitta xabarda yuboring:\n\n<code>slug | emoji | Nomi | Номи | Название</code>\n\nMasalan:\n<code>televizor | 📺 | Televizorlar | Телевизорлар | Телевизоры</code>\n\nKeyin shu bo'lim uchun kanal oching va botni unga admin qiling.",
     back("a:cats"),
   );
 });
@@ -159,11 +159,11 @@ adm.callbackQuery(/^a:cr:(\d+)$/, async (ctx) => {
   await render(ctx, "✏️ Yangi nom va emoji:\n\n<code>emoji | Nomi | Номи | Название</code>", back(`a:c:${id}`));
 });
 
-// ───────────── Guruhlar ─────────────
+// ───────────── Kanallar ─────────────
 
 async function showGroups(ctx: Ctx): Promise<void> {
   const groups = await prisma.group.findMany();
-  const lines = ["👥 <b>Sotuvchilar guruhlari</b>", ""];
+  const lines = ["📢 <b>Sotuvchilar kanallari</b>", ""];
   const kb = new InlineKeyboard();
   for (const c of await categories(true)) {
     const g = groups.find((x) => x.categoryId === c.id);
@@ -171,12 +171,12 @@ async function showGroups(ctx: Ctx): Promise<void> {
       lines.push(`${categoryLabel(c, "uz")} — ${g.botIsAdmin ? "✅" : "⚠️ bot admin emas"} ${escapeHtml(g.title)} (${g.membersCount})`);
       kb.text(`${c.emoji} ${g.title}`, `a:g:${g.id}`).row();
     } else {
-      lines.push(`${categoryLabel(c, "uz")} — ❌ guruh ulanmagan`);
+      lines.push(`${categoryLabel(c, "uz")} — ❌ kanal ulanmagan`);
     }
   }
   lines.push(
     "",
-    "<b>Guruh ulash:</b> botni guruhga qo'shing, administrator qiling (xabar o'chirish, bloklash, taklif havolasi), so'ng guruhda /link yozing.",
+    "<b>Kanal ulash:</b> botni kanalga administrator qiling (post joylash, tahrirlash, taklif havolasi) — bot sizga shaxsiy xabarda bo'lim tanlashni yuboradi. Yoki kanalda /link yozing.",
   );
   kb.text("⬅️ Orqaga", "a");
   await render(ctx, lines.join("\n"), kb);
@@ -191,9 +191,9 @@ async function showGroup(ctx: Ctx, id: number): Promise<void> {
   const g = await prisma.group.findUnique({ where: { id }, include: { category: true } });
   if (!g) return showGroups(ctx);
   const text = [
-    `👥 <b>${escapeHtml(g.title)}</b>`,
+    `📢 <b>${escapeHtml(g.title)}</b>`,
     `Bo'lim: ${categoryLabel(g.category, "uz")}`,
-    `Bot admin: ${g.botIsAdmin ? "✅" : "⚠️ yo'q"} · A'zolar: ${g.membersCount}`,
+    `Bot admin: ${g.botIsAdmin ? "✅" : "⚠️ yo'q"} · Obunachilar: ${g.membersCount}`,
     `Sotuvchilar uchun havola: ${g.inviteLink ?? "—"}`,
   ].join("\n");
   const kb = new InlineKeyboard()
@@ -221,7 +221,7 @@ adm.callbackQuery(/^a:gr:(\d+)$/, async (ctx) => {
     await ack(ctx, rights.ok ? "✅ Hammasi joyida" : `⚠️ Yetishmayotgan huquqlar: ${rights.missing.join(", ")}`, !rights.ok);
   } catch (err) {
     await prisma.group.update({ where: { id: g.id }, data: { botIsAdmin: false } });
-    await ack(ctx, "⚠️ Bot guruhga kira olmayapti", true);
+    await ack(ctx, "⚠️ Bot kanalga kira olmayapti", true);
     logger.warn({ err }, "group check failed");
   }
   await showGroup(ctx, g.id);
@@ -230,7 +230,7 @@ adm.callbackQuery(/^a:gr:(\d+)$/, async (ctx) => {
 adm.callbackQuery(/^a:gl:(\d+)$/, async (ctx) => {
   const g = await prisma.group.findUnique({ where: { id: idArg(ctx) }, include: { category: true } });
   if (!g) return ack(ctx);
-  if (g.isPublic) return ack(ctx, "Ochiq guruh — havola o'zgarmaydi", true);
+  if (g.isPublic) return ack(ctx, "Ochiq kanal — havola o'zgarmaydi", true);
   try {
     if (g.inviteLink) await ctx.api.revokeChatInviteLink(Number(g.chatId), g.inviteLink).catch(() => {});
     const link = await ctx.api.createChatInviteLink(Number(g.chatId), { creates_join_request: true, name: `sotuvchilar-${g.category.slug}` });
@@ -245,7 +245,7 @@ adm.callbackQuery(/^a:gl:(\d+)$/, async (ctx) => {
 adm.callbackQuery(/^a:gu:(\d+)$/, async (ctx) => {
   await prisma.group.delete({ where: { id: idArg(ctx) } }).catch(() => {});
   invalidateCatalog();
-  await ack(ctx, "✂️ Guruh uzildi");
+  await ack(ctx, "✂️ Kanal uzildi");
   await showGroups(ctx);
 });
 
@@ -272,7 +272,7 @@ async function userCard(userId: bigint): Promise<{ text: string; kb: InlineKeybo
     `Holat: ${u.isBanned ? "🚫 bloklangan" : "✅ faol"}`,
   ].join("\n");
   const kb = new InlineKeyboard()
-    .text(u.isBanned ? "✅ Blokdan chiqarish" : "🚫 Bloklash (barcha guruhlardan)", `${u.isBanned ? "a:uu" : "a:ub"}:${u.id}`)
+    .text(u.isBanned ? "✅ Blokdan chiqarish" : "🚫 Bloklash (barcha kanallardan)", `${u.isBanned ? "a:uu" : "a:ub"}:${u.id}`)
     .row()
     .text("⬅️ Orqaga", "a");
   return { text, kb };

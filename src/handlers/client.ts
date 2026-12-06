@@ -1,7 +1,7 @@
 /**
  * Mijoz oqimi:
  * 1) Instagram → bot (?start=ig)  2) til  3) Telegram raqamini ulashish
- * 4) bo'lim  5) mahsulot nomi  6) tasdiqlash → zakaz sotuvchilar guruhiga
+ * 4) bo'lim  5) mahsulot nomi  6) tasdiqlash → zakaz sotuvchilar kanaliga
  */
 import { Composer, InlineKeyboard, Keyboard } from "grammy";
 import type { Ctx } from "../context.ts";
@@ -226,8 +226,8 @@ priv.callbackQuery("oy", async (ctx) => {
   } catch (err) {
     logger.error({ err, orderId: order.id }, "send order to group failed");
     await prisma.order.update({ where: { id: order.id }, data: { status: "cancelled" } });
-    const reason = err instanceof GroupUnavailableError ? "guruh ulanmagan yoki bot admin emas" : "Telegram xatosi";
-    await notifyAdmins(ctx.api, `⚠️ Zakaz #${order.id} guruhga yuborilmadi (${reason}). Bo'lim #${categoryId}.`);
+    const reason = err instanceof GroupUnavailableError ? "kanal ulanmagan yoki bot admin emas" : "Telegram xatosi";
+    await notifyAdmins(ctx.api, `⚠️ Zakaz #${order.id} kanalga yuborilmadi (${reason}). Bo'lim #${categoryId}.`);
     await render(ctx, ctx.t("order-group-error"), kb);
   }
 });

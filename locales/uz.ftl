@@ -89,7 +89,7 @@ seller-dm =
     📞 { $phone }
     👤 { $client }
 join-welcome =
-    👋 <b>{ $title }</b> guruhiga xush kelibsiz!
+    👋 <b>{ $title }</b> kanaliga xush kelibsiz!
 
     { $rules }
 order-sold-client = 🎉 <b>#{ $id }</b> zakazingiz yakunlandi. Xaridingiz uchun rahmat!

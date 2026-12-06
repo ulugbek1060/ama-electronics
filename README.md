@@ -1,6 +1,6 @@
 # Sotuvchi Oga Bot
 
-Mijoz botga kerakli texnikani yozadi — bot zakazni shu bo'lim sotuvchilari guruhiga yuboradi,
+Mijoz botga kerakli texnikani yozadi — bot zakazni shu bo'lim sotuvchilari kanaliga post qilib yuboradi,
 birinchi qabul qilgan sotuvchi mijozga shaxsiy chatda yozadi va savdolashadi.
 
 ## Oqim
@@ -10,9 +10,8 @@ birinchi qabul qilgan sotuvchi mijozga shaxsiy chatda yozadi va savdolashadi.
 3. Telegram raqamini tugma orqali ulashadi (faqat o'z raqami qabul qilinadi; bir marta so'raladi)
 4. Bo'limni tanlaydi: 📱 Smartfonlar · 💻 Noutbuklar · 🎧 Aksessuarlar · ⌚ Gadjetlar
 5. Mahsulot nomini yozadi
-6. Tasdiqlaydi → zakaz bo'limga ulangan sotuvchilar guruhiga tushadi: **#ID, mahsulot nomi, telefon**, mijoz profili
-7. Sotuvchi guruhda **✅ Qabul qilish** ni bosadi → zakaz uniki bo'ladi (boshqalar endi ololmaydi),
-   xabarda «💬 Mijozga yozish» tugmasi paydo bo'ladi, mijozga «sotuvchi qabul qildi» xabari boradi
+6. Tasdiqlaydi → zakaz bo'limga ulangan sotuvchilar kanaliga tushadi: **#ID, mahsulot nomi, telefon**, mijoz profili
+7. Sotuvchi kanaldagi postda **📞 Mijoz bilan bog'lanish** ni bosadi → to'g'ridan-to'g'ri mijoz profili ochiladi
 
 Mijoz «📋 Mening zakazlarim» da zakazlarini ko'radi va hali qabul qilinmaganini bekor qila oladi.
 
@@ -35,15 +34,15 @@ Zaxira nusxalar har kuni `./backups/` ga tushadi (14 kun saqlanadi).
 
 Docker'siz, **PM2** bilan o'rnatish (VPS uchun bosqichma-bosqich): [DEPLOY.md](DEPLOY.md).
 
-## Sotuvchilar guruhini ulash (har bir bo'lim uchun)
+## Sotuvchilar kanalini ulash (har bir bo'lim uchun)
 
-1. Guruh oching, @amaelectronics_bot ni qo'shing.
-2. Supergroup qiling: guruh sozlamalari → «Yangi a'zolar uchun chat tarixi» → Ko'rinadigan.
-3. Botni administrator qiling: xabar o'chirish, bloklash, taklif havolasi huquqlari bilan.
-4. Guruhda `/link` → bo'limni tanlang.
+1. Kanal oching (yopiq yoki ochiq).
+2. @amaelectronics_bot ni kanalga **administrator** qiling: post joylash, postlarni tahrirlash, taklif havolasi huquqlari bilan.
+3. Bot sizga (bot admini bo'lsangiz) shaxsiy xabarda bo'limlar ro'yxatini yuboradi → bo'limni tanlang.
+   Muqobil: kanalga `/link` deb post yozing → chiqqan tugmalardan bo'limni tanlang (bot xizmat xabarini o'chiradi).
 
-Bot sotuvchilar uchun qo'shilish havolasini beradi (`/admin` → 👥 Guruhlar da ham bor). Shu havola bilan kirganlar
-avtomatik qabul qilinadi, ban qilinganlar rad etiladi. Guruhdagi begona havolalar va taqiqlangan so'zlar o'chiriladi.
+Bot sotuvchilar uchun qo'shilish havolasini beradi (`/admin` → 📢 Kanallar da ham bor). Yopiq kanalda shu havola bilan
+kirganlar avtomatik qabul qilinadi, ban qilinganlar rad etiladi.
 
 ## Admin panel — `/admin`
 
@@ -51,9 +50,9 @@ avtomatik qabul qilinadi, ban qilinganlar rad etiladi. Guruhdagi begona havolala
 | --- | --- |
 | 📦 Zakazlar | Oxirgi 15 ta zakaz: holati, kim qabul qilgani, manbasi |
 | 🗂 Bo'limlar | Qo'shish, nom (3 tilda) va emoji, tartib, yashirish; har bo'lim uchun Instagram havolasi |
-| 👥 Guruhlar | Bot huquqlarini tekshirish, a'zolar soni, havolani yangilash, uzish |
-| 🔎 Foydalanuvchilar | ID / @username / telefon bo'yicha qidirish, ban (barcha guruhlardan) |
-| ⚙️ Sozlamalar | Kunlik zakaz limiti (5), taqiqlangan so'zlar, guruh qoidalari |
+| 📢 Kanallar | Bot huquqlarini tekshirish, obunachilar soni, havolani yangilash, uzish |
+| 🔎 Foydalanuvchilar | ID / @username / telefon bo'yicha qidirish, ban (barcha kanallardan) |
+| ⚙️ Sozlamalar | Kunlik zakaz limiti (5), taqiqlangan so'zlar, kanal qoidalari |
 | 📊 Statistika | Bugun / 7 / 30 kun: yangi mijozlar, zakazlar, qabul qilinganlar %, bo'limlar, manbalar, eng faol sotuvchilar |
 
 Yana admin qo'shish: `/addadmin <telegram_id>`, olib tashlash: `/deladmin <telegram_id>`.
@@ -86,7 +85,7 @@ src/
   bot.ts              ishga tushirish (webhook yoki polling)
   app.ts              middleware va handlerlar tartibi
   handlers/client.ts  mijoz oqimi: /start, til, telefon, bo'lim, mahsulot, tasdiqlash, zakazlarim, sozlamalar
-  handlers/group.ts   /link, «✅ Qabul qilish», qo'shilish so'rovlari, spam filtri
+  handlers/group.ts   kanal ulash (/link va bot admin qilinganda), qo'shilish so'rovlari
   handlers/admin/     admin panel
   services/           orders, catalog, users, settings, state
 locales/              uz.ftl, uz-Cyrl.ftl, ru.ftl

@@ -9,7 +9,7 @@ const DB = process.env.TEST_DATABASE_URL;
 
 type Call = { method: string; payload: Record<string, any> };
 
-describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
+describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
   const CLIENT = 111;
   const CLIENT2 = 112;
   const SELLER = 201;
@@ -17,7 +17,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
   const ADMIN = 222;
   const SPAMMER = 333;
   const BOT_ID = 999;
-  const STRANGER = 444; // botga /start bosmagan guruh a'zosi
+  const STRANGER = 444; // botga /start bosmagan kanal obunachisi
   const blocked = new Set<number>();
   const GROUP = -1001234567890;
 
@@ -28,17 +28,17 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
   let updateId = 1;
 
   const fakeResult = (method: string, p: Record<string, any>): unknown => {
-    const msg = () => ({ message_id: ++msgId, date: 0, chat: { id: p.chat_id, type: p.chat_id < 0 ? "supergroup" : "private" }, text: p.text });
+    const msg = () => ({ message_id: ++msgId, date: 0, chat: { id: p.chat_id, type: p.chat_id < 0 ? "channel" : "private" }, text: p.text });
     switch (method) {
       case "sendMessage":
       case "editMessageText":
         return msg();
       case "getChatMember":
         return p.user_id === BOT_ID
-          ? { status: "administrator", user: { id: BOT_ID }, can_delete_messages: true, can_restrict_members: true, can_invite_users: true }
+          ? { status: "administrator", user: { id: BOT_ID }, can_post_messages: true, can_edit_messages: true, can_invite_users: true }
           : { status: "member", user: { id: p.user_id } };
       case "getChat":
-        return { id: p.chat_id, type: "supergroup", title: "Oga Smartfon sotuvchilar" };
+        return { id: p.chat_id, type: "channel", title: "Oga Smartfon sotuvchilar" };
       case "createChatInviteLink":
         return { invite_link: "https://t.me/+sellers", creates_join_request: true };
       case "getChatMemberCount":
@@ -65,7 +65,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
         from: user(from),
         chat_instance: "x",
         data,
-        message: { message_id: ++msgId, date: 0, chat: { id: chatId, type: chatId < 0 ? "supergroup" : "private" }, text: "x" },
+        message: { message_id: ++msgId, date: 0, chat: { id: chatId, type: chatId < 0 ? "channel" : "private" }, text: "x" },
       },
     });
   const last = (method: string, chatId?: number) =>
@@ -120,26 +120,58 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
     await prisma?.$disconnect();
   });
 
-  it("admin guruhni /link bilan bo'limga ulaydi", async () => {
+  it("admin kanalda /link bilan bo'limga ulaydi", async () => {
     await text(ADMIN, "/start");
     await cb(ADMIN, "lang:uz");
     calls = [];
     await send({
-      message: {
+      channel_post: {
         message_id: ++msgId,
         date: 0,
-        chat: { id: GROUP, type: "supergroup", title: "Oga Smartfon sotuvchilar" },
-        from: user(ADMIN),
+        chat: { id: GROUP, type: "channel", title: "Oga Smartfon sotuvchilar" },
         text: "/link",
         entities: [{ type: "bot_command", offset: 0, length: 5 }],
       },
     });
     expect(last("sendMessage", GROUP)!.payload.text).toContain("qaysi bo'lim");
+    await cb(SELLER, `lk:${smartId}:0`, GROUP);
+    expect(alert().text).toContain("Faqat bot admini");
     await cb(ADMIN, `lk:${smartId}:0`, GROUP);
-    expect(last("editMessageText", GROUP)!.payload.text).toContain("ulandi");
+    expect(last("sendMessage", ADMIN)!.payload.text).toContain("kanali");
+    expect(last("sendMessage", ADMIN)!.payload.text).toContain("ulandi");
     const g = await prisma.group.findFirst();
     expect(g.chatId).toBe(BigInt(GROUP));
     expect(g.inviteLink).toBe("https://t.me/+sellers");
+  });
+
+  it("botni kanalga admin qilgan bot adminiga bo'lim tanlash yuboriladi", async () => {
+    const CH = -1009876543210;
+    calls = [];
+    const member = (status: string) => ({ status, user: { id: BOT_ID, is_bot: true, first_name: "Oga" } });
+    await send({
+      my_chat_member: {
+        chat: { id: CH, type: "channel", title: "Noutbuk sotuvchilar" },
+        from: user(ADMIN),
+        date: 0,
+        old_chat_member: member("left"),
+        new_chat_member: { ...member("administrator"), can_post_messages: true, can_edit_messages: true, can_invite_users: true },
+      },
+    });
+    const prompt = last("sendMessage", ADMIN)!.payload;
+    expect(prompt.text).toContain("Noutbuk sotuvchilar");
+    expect(prompt.reply_markup.inline_keyboard.flat().map((b: any) => b.callback_data)).toContain(`lc:${noutbukId}:${CH}`);
+    // oddiy foydalanuvchi qo'shsa — hech narsa yuborilmaydi
+    calls = [];
+    await send({
+      my_chat_member: {
+        chat: { id: CH, type: "channel", title: "X" },
+        from: user(SELLER),
+        date: 0,
+        old_chat_member: member("left"),
+        new_chat_member: member("administrator"),
+      },
+    });
+    expect(calls.filter((c) => c.method === "sendMessage")).toEqual([]);
   });
 
   it("1–3: Instagram havola → til → faqat o'z raqamini ulashish", async () => {
@@ -166,7 +198,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
     expect(shown()).toContain("Qaysi bo'lim kerak?");
   });
 
-  it("4–6: bo'lim → mahsulot nomi → tasdiqlash → zakaz guruhga", async () => {
+  it("4–6: bo'lim → mahsulot nomi → tasdiqlash → zakaz kanalga", async () => {
     calls = [];
     await cb(CLIENT, `oc:${smartId}`);
     expect(shown()).toContain("Qanday mahsulot kerak?");
@@ -231,7 +263,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
     expect(last("sendMessage", GROUP)).toBeUndefined();
   });
 
-  it("mijoz zakazni bekor qiladi → guruhda belgilanadi, endi qabul qilib bo'lmaydi", async () => {
+  it("mijoz zakazni bekor qiladi → kanalda belgilanadi, endi qabul qilib bo'lmaydi", async () => {
     await cb(CLIENT, `oc:${smartId}`);
     await text(CLIENT, "Samsung S23");
     await cb(CLIENT, "oy");
@@ -246,7 +278,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
     expect(alert().text).toContain("yopilgan");
   });
 
-  it("guruhi ulanmagan bo'lim ochilmaydi", async () => {
+  it("kanali ulanmagan bo'lim ochilmaydi", async () => {
     calls = [];
     await cb(CLIENT, `oc:${noutbukId}`);
     expect(shown()).toContain("hozircha ishlamayapti");
@@ -277,16 +309,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar guruhi", () => {
     expect(shown()).not.toContain("Admin panel");
   });
 
-  it("sotuvchilar guruhida havolali xabar o'chiriladi, ban barcha guruhlarga", async () => {
-    calls = [];
-    await send({
-      message: { message_id: 77, date: 0, chat: { id: GROUP, type: "supergroup", title: "G" }, from: user(SPAMMER), text: "arzon t.me/spamkanal" },
-    });
-    expect(last("deleteMessage")!.payload).toMatchObject({ chat_id: GROUP, message_id: 77 });
-    calls = [];
-    await send({ message: { message_id: 78, date: 0, chat: { id: GROUP, type: "supergroup", title: "G" }, from: user(SPAMMER), text: "Bor, olaman" } });
-    expect(last("deleteMessage")).toBeUndefined();
-
+  it("ban barcha sotuvchi kanallariga tarqaladi", async () => {
     await text(SPAMMER, "/start");
     calls = [];
     await cb(ADMIN, `a:ub:${SPAMMER}`);
