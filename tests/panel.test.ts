@@ -67,6 +67,16 @@ describe.skipIf(!DB)("web panel", () => {
     expect((await prisma.user.findUnique({ where: { id: 501n } })).isBanned).toBe(false);
   });
 
+  it("nginx + HTTPS orqasida (domen) ham ishlaydi", async () => {
+    const res = await app.request("http://panel.example.uz/login", {
+      method: "POST",
+      headers: { host: "panel.example.uz", origin: "https://panel.example.uz", "x-forwarded-proto": "https", "content-type": "application/x-www-form-urlencoded" },
+      body: "password=test-parol-123",
+    });
+    expect(res.status).toBe(303);
+    expect(res.headers.get("set-cookie")).toContain("Secure");
+  });
+
   it("mijozlar ro'yxati, qidiruv va mijoz sahifasi", async () => {
     const list = await (await get("/clients")).text();
     expect(list).toContain("Ali Valiyev");

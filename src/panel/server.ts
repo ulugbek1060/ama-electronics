@@ -99,7 +99,19 @@ function pager(c: Context, pageNo: number, total: number) {
 export function createPanel({ api, botUsername }: Deps): Hono {
   const app = new Hono();
 
-  app.use(csrf()); // POST so'rovlar faqat panelning o'z sahifalaridan
+  // POST so'rovlar faqat panelning o'z sahifalaridan. Nginx (HTTPS) orqasida ham ishlashi uchun
+  // protokolni emas, faqat domenni solishtiramiz: https://panel.uz ≡ Host: panel.uz
+  app.use(
+    csrf({
+      origin: (origin, c) => {
+        try {
+          return new URL(origin).host === (c.req.header("host") ?? new URL(c.req.url).host);
+        } catch {
+          return false;
+        }
+      },
+    }),
+  );
   app.use(async (c, next) => {
     c.header("X-Frame-Options", "DENY");
     c.header("Referrer-Policy", "same-origin");

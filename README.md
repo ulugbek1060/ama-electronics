@@ -31,7 +31,9 @@ cp .env.example .env   # BOT_TOKEN, ADMIN_IDS, POSTGRES_PASSWORD
 docker compose up -d
 ```
 Bot bazani o'zi yaratadi va 4 ta bo'limni qo'shadi. Loglar: `docker compose logs -f bot`.
-Zaxira nusxalar har kuni `./backups/` ga tushadi (7 kun saqlanadi).
+Zaxira nusxalar har kuni `./backups/` ga tushadi (14 kun saqlanadi).
+
+Docker'siz, **PM2** bilan o'rnatish (VPS uchun bosqichma-bosqich): [DEPLOY.md](DEPLOY.md).
 
 ## Sotuvchilar guruhini ulash (har bir bo'lim uchun)
 
