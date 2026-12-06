@@ -1,9 +1,18 @@
+# Docker loglari diskni to'ldirmasligi uchun: har bir xizmatga 3×10 MB
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   bot:
     build: .
     restart: unless-stopped
+    logging: *logging
     env_file: .env
     environment:
+      NODE_OPTIONS: --max-old-space-size=256
       DATABASE_URL: postgresql://oga:${POSTGRES_PASSWORD:-oga}@postgres:5432/oga
       REDIS_URL: redis://redis:6379
       PANEL_HOST: 0.0.0.0 # konteyner ichida; tashqariga faqat 127.0.0.1 orqali chiqadi
@@ -19,6 +28,11 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
+    # 1 GB RAM li server uchun xotira sozlamalari
+    command: >
+      postgres -c shared_buffers=128MB -c effective_cache_size=384MB -c work_mem=4MB
+      -c maintenance_work_mem=32MB -c max_connections=30
     environment:
       POSTGRES_USER: oga
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-oga}
@@ -34,13 +48,16 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *logging
+    command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru
     volumes:
       - redisdata:/data
 
-  # Kunlik zaxira nusxa (pg_dump), 7 kun saqlanadi — ./backups papkasida
+  # Kunlik zaxira nusxa (pg_dump), 14 kun saqlanadi — ./backups papkasida
   backup:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD:-oga}
     volumes:
@@ -51,7 +68,7 @@ services:
     entrypoint: >
       sh -c 'while true; do
         pg_dump -h postgres -U oga oga | gzip > /backups/oga-$$(date +%F).sql.gz;
-        find /backups -name "oga-*.sql.gz" -mtime +7 -delete;
+        find /backups -name "oga-*.sql.gz" -mtime +14 -delete;
         sleep 86400;
       done'
 

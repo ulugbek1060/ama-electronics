@@ -1,5 +1,6 @@
 /**
- * Boshlang'ich bo'limlar. Qayta ishga tushirish xavfsiz: mavjudlari (admin o'zgartirganlari) o'zgarmaydi.
+ * Boshlang'ich bo'limlar — faqat baza bo'sh bo'lsa (birinchi ishga tushirishda).
+ * Keyin bo'limlar paneldan boshqariladi: o'chirilgani qayta paydo bo'lmaydi, o'zgartirilgani tegilmaydi.
  */
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -15,6 +16,10 @@ const categories: Array<[slug: string, emoji: string, uz: string, uzCyrl: string
 ];
 
 async function main(): Promise<void> {
+  if (await prisma.category.count()) {
+    console.log("Seed o'tkazib yuborildi: bo'limlar allaqachon bor");
+    return;
+  }
   let order = 10;
   for (const [slug, emoji, nameUz, nameUzCyrl, nameRu] of categories) {
     await prisma.category.upsert({
