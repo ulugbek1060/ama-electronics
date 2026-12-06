@@ -86,7 +86,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     const { createBot } = await import("../src/app.ts");
     ({ prisma } = await import("../src/db.ts"));
 
-    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users RESTART IDENTITY CASCADE`);
+    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users, channel_members, channel_events RESTART IDENTITY CASCADE`);
     await prisma.category.updateMany({ data: { isActive: true } });
     smartId = (await prisma.category.findUnique({ where: { slug: "smartfon" } })).id;
     noutbukId = (await prisma.category.findUnique({ where: { slug: "noutbuk" } })).id;
@@ -314,5 +314,43 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     calls = [];
     await cb(ADMIN, `a:ub:${SPAMMER}`);
     expect(last("banChatMember")!.payload).toMatchObject({ chat_id: GROUP, user_id: SPAMMER });
+  });
+
+  it("kanalga qo'shilish va chiqish bazaga yoziladi", async () => {
+    const member = (u: number, status: string, from = u, extra: Record<string, unknown> = {}) => ({
+      chat: { id: GROUP, type: "channel", title: "Oga Smartfon sotuvchilar" },
+      from: user(from),
+      date: Math.floor(Date.now() / 1000),
+      old_chat_member: { status: status === "member" ? "left" : "member", user: user(u) },
+      new_chat_member: { status, user: user(u) },
+      ...extra,
+    });
+    const before = (await prisma.group.findFirst({ where: { chatId: BigInt(GROUP) } })).membersCount;
+
+    await send({ chat_member: member(STRANGER, "member", STRANGER, { invite_link: { invite_link: "https://t.me/+x", name: "sotuvchilar-smartfon", creator: user(ADMIN), creates_join_request: true, is_primary: false, is_revoked: false } }) });
+    await send({ chat_member: member(SELLER2, "member", ADMIN) });
+    let m = await prisma.channelMember.findUnique({ where: { chatId_userId: { chatId: BigInt(GROUP), userId: BigInt(STRANGER) } } });
+    expect(m).toMatchObject({ isActive: true, status: "member", username: `user${STRANGER}` });
+
+    await send({ chat_member: member(STRANGER, "left") });
+    await send({ chat_member: member(SELLER2, "kicked", ADMIN) });
+    m = await prisma.channelMember.findUnique({ where: { chatId_userId: { chatId: BigInt(GROUP), userId: BigInt(STRANGER) } } });
+    expect(m.isActive).toBe(false);
+    expect(m.leftAt).not.toBeNull();
+
+    const events = await prisma.channelEvent.findMany({ orderBy: { id: "asc" } });
+    expect(events.map((e: any) => [Number(e.userId), e.kind])).toEqual([
+      [STRANGER, "join"],
+      [SELLER2, "join"],
+      [STRANGER, "leave"],
+      [SELLER2, "kick"],
+    ]);
+    expect(events[0].inviteLink).toBe("sotuvchilar-smartfon");
+    expect(events[1].actorId).toBe(BigInt(ADMIN));
+    expect((await prisma.group.findFirst({ where: { chatId: BigInt(GROUP) } })).membersCount).toBe(before);
+
+    // ulanmagan kanal kuzatilmaydi
+    await send({ chat_member: { ...member(STRANGER, "member"), chat: { id: -100999, type: "channel", title: "Boshqa" } } });
+    expect(await prisma.channelEvent.count()).toBe(4);
   });
 });

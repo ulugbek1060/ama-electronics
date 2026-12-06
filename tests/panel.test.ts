@@ -30,12 +30,24 @@ describe.skipIf(!DB)("web panel", () => {
     const api = { banChatMember: async (_c: number, u: number) => void banned.push(u), unbanChatMember: async () => true };
     app = createPanel({ api: api as any, botUsername: "test_bot" });
 
-    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users RESTART IDENTITY CASCADE`);
+    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users, channel_members, channel_events RESTART IDENTITY CASCADE`);
     await prisma.$executeRawUnsafe(`DELETE FROM categories WHERE slug NOT IN ('smartfon','noutbuk','aksessuar','gadjet')`);
     await prisma.user.create({ data: { id: 501n, fullName: "Ali Valiyev", username: "alivali", phone: "+998901112233", lang: "uz", source: "ig" } });
     await prisma.user.create({ data: { id: 502n, fullName: "Sotuvchi", username: "seller" } });
     await prisma.group.create({ data: { categoryId: 1, chatId: -100500n, title: "Sotuvchilar", inviteLink: "x", isPublic: false } });
     await prisma.order.create({ data: { userId: 501n, categoryId: 1, product: "iPhone 15", phone: "+998901112233" } });
+    await prisma.channelMember.createMany({
+      data: [
+        { chatId: -100500n, userId: 501n, fullName: "Ali Valiyev", username: "alivali", status: "member", isActive: true, joinedAt: new Date() },
+        { chatId: -100500n, userId: 777n, fullName: "Chiqqan Odam", status: "left", isActive: false, joinedAt: new Date(), leftAt: new Date() },
+      ],
+    });
+    await prisma.channelEvent.createMany({
+      data: [
+        { chatId: -100500n, userId: 501n, fullName: "Ali Valiyev", username: "alivali", kind: "join", inviteLink: "sotuvchilar-smartfon" },
+        { chatId: -100500n, userId: 777n, fullName: "Chiqqan Odam", kind: "leave" },
+      ],
+    });
   });
 
   it("kirishsiz sahifalar yopiq, noto'g'ri parol rad etiladi", async () => {
@@ -143,5 +155,29 @@ describe.skipIf(!DB)("web panel", () => {
   it("zakazlar ro'yxati va filtr", async () => {
     expect(await (await get("/orders")).text()).toContain("iPhone 15");
     expect(await (await get("/orders?status=sold")).text()).toContain("Zakaz yo'q");
+  });
+
+  it("kanal a'zolari: hodisalar, kanaldagilar, chiqib ketganlar", async () => {
+    const home = await (await get("/")).text();
+    expect(home).toContain("Kanal faolligi");
+    expect(home).toContain("Chiqqan Odam");
+
+    const ev = await (await get("/members")).text();
+    expect(ev).toContain("Qo&#39;shildi");
+    expect(ev).toContain("Chiqib ketdi");
+    expect(ev).toContain("sotuvchilar-smartfon");
+    expect(ev).toContain('href="/clients/501"'); // botdagi mijozga havola
+
+    const active = await (await get("/members?tab=active")).text();
+    expect(active).toContain("Ali Valiyev");
+    expect(active).not.toContain("Chiqqan Odam");
+
+    const left = await (await get("/members?tab=left")).text();
+    expect(left).toContain("Chiqqan Odam");
+    expect(left).not.toContain("Ali Valiyev");
+
+    expect(await (await get("/members?q=yoqodam")).text()).toContain("Hali hodisa yo'q");
+    expect(await (await get("/members?ch=-100500&tab=active")).text()).toContain("Ali Valiyev");
+    expect(await (await get("/clients/501")).text()).toContain("kanalda");
   });
 });

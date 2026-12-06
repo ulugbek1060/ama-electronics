@@ -12,7 +12,7 @@ import { isLang, t, type Lang } from "./i18n.ts";
 import { logger } from "./logger.ts";
 import { isAdmin, touchUser } from "./services/users.ts";
 
-export const ALLOWED_UPDATES = ["message", "edited_message", "callback_query", "chat_join_request", "my_chat_member", "channel_post"] as const;
+export const ALLOWED_UPDATES = ["message", "edited_message", "callback_query", "chat_join_request", "my_chat_member", "chat_member", "channel_post"] as const;
 
 /** Botni barcha middleware va handlerlar bilan yig'adi (ishga tushirmaydi). */
 export function createBot(token: string, opts: { redis?: Redis | null; botConfig?: BotConfig<Ctx>; rateLimit?: boolean } = {}): Bot<Ctx> {

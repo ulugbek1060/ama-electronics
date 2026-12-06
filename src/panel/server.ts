@@ -19,7 +19,7 @@ import { invalidateCatalog } from "../services/catalog.ts";
 import { startOfTashkentDay } from "../services/orders.ts";
 import { setBanned } from "../services/users.ts";
 import { icon, type IconName } from "./icons.ts";
-import { flash, fmtDate, heading, page, STATUS_LABEL, statusBadge } from "./layout.ts";
+import { ago, flash, fmtDate, heading, kpi, memberEventBadge, memberEventIcon, page, panel, person, STATUS_LABEL, statusBadge, tabs } from "./layout.ts";
 
 const COOKIE = "oga_panel";
 const SESSION_TTL = 7 * 24 * 3600; // soniya
@@ -94,6 +94,57 @@ function pager(c: Context, pageNo: number, total: number) {
   </div>`;
 }
 
+// ───────────── Kanal a'zolari: yordamchilar ─────────────
+
+/** chatId → kanal nomi (ulangan sotuvchilar kanallari). */
+async function channelTitles(): Promise<Map<string, string>> {
+  const gs = await prisma.group.findMany({ select: { chatId: true, title: true }, orderBy: { title: "asc" } });
+  return new Map(gs.map((g) => [String(g.chatId), g.title]));
+}
+
+/** Bu ID lardan qaysilari botga /start bosgan (mijoz sahifasi bor). */
+async function knownClients(ids: bigint[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await prisma.user.findMany({ where: { id: { in: [...new Set(ids)] } }, select: { id: true } });
+  return new Set(rows.map((r) => String(r.id)));
+}
+
+type Who = { userId: bigint; fullName: string; username: string | null };
+function memberCell(m: Who, known: Set<string>) {
+  const sub = html`${m.username ? html`<a href="https://t.me/${m.username}" target="_blank" rel="noopener">@${m.username}</a>` : html`ID ${String(m.userId)}`}${known.has(String(m.userId)) ? html` · <span class="tag blue">bot foydalanuvchisi</span>` : ""}`;
+  return person(m.fullName, m.userId, sub, known.has(String(m.userId)) ? `/clients/${m.userId}` : undefined);
+}
+
+const MEMBER_STATUS: Record<string, [string, string]> = {
+  member: ["A'zo", "green"],
+  administrator: ["Admin", "violet"],
+  creator: ["Egasi", "violet"],
+  restricted: ["Cheklangan", "amber"],
+  left: ["Chiqib ketgan", "slate"],
+  kicked: ["Chiqarilgan", "red"],
+};
+function memberStatus(s: string) {
+  const [label, tone] = MEMBER_STATUS[s] ?? [s, "slate"];
+  return html`<span class="tag ${tone}">${label}</span>`;
+}
+
+type Ev = Who & { kind: string; actorName: string | null; inviteLink: string | null };
+function eventDetail(e: Ev) {
+  const parts: unknown[] = [];
+  if (e.actorName) parts.push(e.kind === "join" ? html`qo'shgan: <b>${e.actorName}</b>` : html`chiqargan: <b>${e.actorName}</b>`);
+  if (e.inviteLink) parts.push(html`havola: ${e.inviteLink}`);
+  return parts.length ? parts.map((p, i) => html`${i ? " · " : ""}${p}`) : "—";
+}
+
+const EVENT_VERB: Record<string, string> = { join: "kanalga qo'shildi", leave: "kanaldan chiqib ketdi", kick: "kanaldan chiqarildi" };
+function memberFeed(events: Array<Ev & { chatId: bigint; createdAt: Date }>, groups: Map<string, string>) {
+  if (!events.length) return html`<div class="empty">Hali hodisa yo'q.<div class="small">Kimdir kanalga qo'shilsa yoki chiqsa, shu yerda ko'rinadi.</div></div>`;
+  return html`<ul class="feed">${events.map(
+    (e) => html`<li>${memberEventIcon(e.kind)}<div class="ft"><b>${e.fullName}</b> ${EVENT_VERB[e.kind] ?? e.kind}
+      <div class="fm">${groups.get(String(e.chatId)) ?? String(e.chatId)} · <span title="${fmtDate(e.createdAt)}">${ago(e.createdAt)}</span></div></div></li>`,
+  )}</ul>`;
+}
+
 // ───────────── Ilova ─────────────
 
 export function createPanel({ api, botUsername }: Deps): Hono {
@@ -126,7 +177,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         "Kirish",
         "",
         html`<div class="card login">
-          <h1>${icon("cart", 22)}<span>Oga panel</span></h1>
+          <h1><span class="logo">${icon("cart", 20)}</span><span>Oga CRM</span></h1>
           ${flashFrom(c)}
           <form method="post" action="/login" class="form">
             <label>Parol <input type="password" name="password" autofocus required></label>
@@ -175,63 +226,204 @@ export function createPanel({ api, botUsername }: Deps): Hono {
   app.get("/", async (c) => {
     const today = startOfTashkentDay();
     const week = new Date(Date.now() - 7 * 24 * 3600_000);
-    const [clients, clientsToday, banned, orders, ordersToday, ordersWeek, byStatus, byCat, cats, bySource] = await Promise.all([
-      prisma.user.count({ where: { phone: { not: null } } }),
-      prisma.user.count({ where: { phone: { not: null }, createdAt: { gte: today } } }),
-      prisma.user.count({ where: { isBanned: true } }),
-      prisma.order.count(),
-      prisma.order.count({ where: { createdAt: { gte: today } } }),
-      prisma.order.count({ where: { createdAt: { gte: week } } }),
-      prisma.order.groupBy({ by: ["status"], _count: true }),
-      prisma.order.groupBy({ by: ["categoryId"], _count: true, where: { createdAt: { gte: week } } }),
-      prisma.category.findMany(),
-      prisma.user.groupBy({ by: ["source"], _count: true, where: { phone: { not: null } } }),
-    ]);
+    const [clients, clientsToday, banned, orders, ordersToday, ordersWeek, byStatus, byCat, cats, bySource, recent, members, joinedToday, leftToday, events, groups] =
+      await Promise.all([
+        prisma.user.count({ where: { phone: { not: null } } }),
+        prisma.user.count({ where: { phone: { not: null }, createdAt: { gte: today } } }),
+        prisma.user.count({ where: { isBanned: true } }),
+        prisma.order.count(),
+        prisma.order.count({ where: { createdAt: { gte: today } } }),
+        prisma.order.count({ where: { createdAt: { gte: week } } }),
+        prisma.order.groupBy({ by: ["status"], _count: true }),
+        prisma.order.groupBy({ by: ["categoryId"], _count: true, where: { createdAt: { gte: week } } }),
+        prisma.category.findMany(),
+        prisma.user.groupBy({ by: ["source"], _count: true, where: { phone: { not: null } } }),
+        prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 8, include: { user: true, category: true } }),
+        prisma.channelMember.count({ where: { isActive: true } }),
+        prisma.channelEvent.count({ where: { kind: "join", createdAt: { gte: today } } }),
+        prisma.channelEvent.count({ where: { kind: { in: ["leave", "kick"] }, createdAt: { gte: today } } }),
+        prisma.channelEvent.findMany({ orderBy: { createdAt: "desc" }, take: 10 }),
+        channelTitles(),
+      ]);
     const catName = new Map(cats.map((x) => [x.id, x.nameUz]));
-    const max = Math.max(1, ...byCat.map((b) => b._count));
-    const maxSrc = Math.max(1, ...bySource.map((b) => b._count));
-    const stat = (ic: IconName, n: number, l: string) =>
-      html`<div class="card stat">${icon(ic, 20)}<div><div class="n">${n}</div><div class="l">${l}</div></div></div>`;
+    const bars = (rows: Array<[string, number]>) => {
+      const max = Math.max(1, ...rows.map((r) => r[1]));
+      return rows.length
+        ? html`<div class="bars">${rows
+            .sort((a, b) => b[1] - a[1])
+            .map(([k, n]) => html`<div><span class="k">${k}</span><span class="t"><span class="b" style="width:${Math.round((n / max) * 100)}%"></span></span><span class="num">${n}</span></div>`)}</div>`
+        : html`<div class="muted">Hali ma'lumot yo'q</div>`;
+    };
     return c.html(
       page(
         "Bosh sahifa",
         "/",
-        html`${heading("dashboard", "Bosh sahifa")}
-        <div class="grid">
-          ${stat("users", clients, "Mijozlar (raqam ulashgan)")} ${stat("userPlus", clientsToday, "Bugun yangi mijozlar")}
-          ${stat("calendar", ordersToday, "Bugungi zakazlar")} ${stat("trending", ordersWeek, "7 kunlik zakazlar")}
-          ${stat("package", orders, "Jami zakazlar")} ${stat("ban", banned, "Bloklanganlar")}
+        html`${heading("dashboard", "Bosh sahifa", "Mijozlar, zakazlar va sotuvchilar kanallari bo'yicha umumiy ko'rinish")}
+        <div class="grid k3">
+          ${kpi("users", clients, "Mijozlar (raqam ulashgan)", "blue", "", "/clients")}
+          ${kpi("userPlus", clientsToday, "Bugun yangi mijozlar", "violet", "", "/clients")}
+          ${kpi("calendar", ordersToday, "Bugungi zakazlar", "amber", "", "/orders")}
+          ${kpi("trending", ordersWeek, "7 kunlik zakazlar", "green", html`jami: ${orders}`, "/orders")}
+          ${kpi("megaphone", members, "Kanal a'zolari", "violet", html`<span class="up">+${joinedToday}</span> / <span class="down">−${leftToday}</span> bugun`, "/members")}
+          ${kpi("ban", banned, "Bloklanganlar", "red", "", "/clients?f=banned")}
         </div>
-        <div class="grid" style="margin-top:12px">
-          <div class="card">
-            <h2 class="h2i" style="margin-top:0">${icon("chart")}Kategoriyalar bo'yicha (7 kun)</h2>
-            <div class="bars">
-              ${byCat.length
-                ? byCat
-                    .sort((a, b) => b._count - a._count)
-                    .map(
-                      (b) =>
-                        html`<div><span class="k">${catName.get(b.categoryId) ?? b.categoryId}</span><span class="b" style="width:${Math.round((b._count / max) * 200)}px"></span><span class="num">${b._count}</span></div>`,
-                    )
-                : html`<span class="muted">Hali zakaz yo'q</span>`}
-            </div>
-          </div>
-          <div class="card">
-            <h2 class="h2i" style="margin-top:0">${icon("globe")}Mijozlar qayerdan kelgan</h2>
-            <div class="bars">
-              ${bySource
-                .sort((a, b) => b._count - a._count)
-                .map(
-                  (b) =>
-                    html`<div><span class="k">${b.source ?? "to'g'ridan-to'g'ri"}</span><span class="b" style="width:${Math.round((b._count / maxSrc) * 200)}px"></span><span class="num">${b._count}</span></div>`,
+        <div class="cols">
+          <div class="stack">
+            ${panel(
+              "package",
+              "So'nggi zakazlar",
+              html`<div class="scroll"><table>
+                <tr><th>#</th><th>Mijoz</th><th>Mahsulot</th><th>Holat</th><th>Vaqt</th></tr>
+                ${recent.map(
+                  (o) => html`<tr><td class="muted">${o.id}</td>
+                    <td>${person(o.user.fullName, o.userId, o.phone, `/clients/${o.userId}`)}</td>
+                    <td>${o.product}<div class="small muted">${o.category.nameUz}</div></td>
+                    <td>${statusBadge(o.status)}</td><td class="small muted" title="${fmtDate(o.createdAt)}">${ago(o.createdAt)}</td></tr>`,
                 )}
+                ${recent.length ? "" : html`<tr><td colspan="5" class="empty">Hali zakaz yo'q</td></tr>`}
+              </table></div>`,
+              html`<a href="/orders">Barchasi →</a>`,
+            )}
+            <div class="cols2" style="margin-top:0">
+              ${panel("chart", "Kategoriyalar bo'yicha (7 kun)", bars(byCat.map((b) => [catName.get(b.categoryId) ?? String(b.categoryId), b._count])))}
+              ${panel("globe", "Mijozlar qayerdan kelgan", bars(bySource.map((b) => [b.source ?? "to'g'ridan-to'g'ri", b._count])))}
             </div>
           </div>
-          <div class="card">
-            <h2 class="h2i" style="margin-top:0">${icon("package")}Zakaz holatlari</h2>
-            ${byStatus.map((s) => html`<div class="row" style="justify-content:space-between;margin:6px 0">${statusBadge(s.status)}<b>${s._count}</b></div>`)}
+          <div class="stack">
+            ${panel(
+              "activity",
+              "Kanal faolligi",
+              memberFeed(events, groups),
+              html`<a href="/members?tab=events">Barchasi →</a>`,
+            )}
+            ${panel(
+              "package",
+              "Zakaz holatlari",
+              byStatus.length
+                ? byStatus.map(
+                    (s) => html`<div class="row" style="justify-content:space-between;margin:8px 0">${statusBadge(s.status)}<b>${s._count}</b></div>`,
+                  )
+                : html`<div class="muted">Hali zakaz yo'q</div>`,
+            )}
           </div>
         </div>`,
+      ),
+    );
+  });
+
+  // ── Kanal a'zolari ──
+  app.get("/members", async (c) => {
+    const tab = ["active", "left", "events"].includes(c.req.query("tab") ?? "") ? c.req.query("tab")! : "events";
+    const ch = /^-?\d+$/.test(c.req.query("ch") ?? "") ? BigInt(c.req.query("ch")!) : null;
+    const q = str(c.req.query("q")).replace(/^@/, "");
+    const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
+    const today = startOfTashkentDay();
+    const week = new Date(Date.now() - 7 * 24 * 3600_000);
+
+    const who: Prisma.ChannelMemberWhereInput[] = [];
+    if (q) {
+      const or: Prisma.ChannelMemberWhereInput[] = [
+        { fullName: { contains: q, mode: "insensitive" } },
+        { username: { contains: q, mode: "insensitive" } },
+      ];
+      if (/^\d{5,15}$/.test(q)) or.push({ userId: BigInt(q) });
+      who.push({ OR: or });
+    }
+    const byChat = ch ? { chatId: ch } : {};
+    const memberWhere: Prisma.ChannelMemberWhereInput = { AND: [...who, byChat, { isActive: tab === "active" }] };
+    const eventWhere = { AND: [...(who as Prisma.ChannelEventWhereInput[]), byChat] } as Prisma.ChannelEventWhereInput;
+
+    const [groups, activeN, leftN, eventsN, joinedToday, leftToday, joinedWeek, leftWeek] = await Promise.all([
+      channelTitles(),
+      prisma.channelMember.count({ where: { ...byChat, isActive: true } }),
+      prisma.channelMember.count({ where: { ...byChat, isActive: false } }),
+      prisma.channelEvent.count({ where: byChat }),
+      prisma.channelEvent.count({ where: { ...byChat, kind: "join", createdAt: { gte: today } } }),
+      prisma.channelEvent.count({ where: { ...byChat, kind: { in: ["leave", "kick"] }, createdAt: { gte: today } } }),
+      prisma.channelEvent.count({ where: { ...byChat, kind: "join", createdAt: { gte: week } } }),
+      prisma.channelEvent.count({ where: { ...byChat, kind: { in: ["leave", "kick"] }, createdAt: { gte: week } } }),
+    ]);
+
+    let total: number;
+    let table: unknown;
+    if (tab === "events") {
+      const [n, rows] = await Promise.all([
+        prisma.channelEvent.count({ where: eventWhere }),
+        prisma.channelEvent.findMany({ where: eventWhere, orderBy: { createdAt: "desc" }, skip: (pageNo - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+      ]);
+      const known = await knownClients(rows.map((r) => r.userId));
+      total = n;
+      table = html`<table>
+        <tr><th>Vaqt</th><th>Hodisa</th><th>Foydalanuvchi</th><th>Kanal</th><th>Tafsilot</th></tr>
+        ${rows.map(
+          (e) => html`<tr>
+            <td class="small" style="white-space:nowrap">${fmtDate(e.createdAt)}<div class="muted">${ago(e.createdAt)}</div></td>
+            <td>${memberEventBadge(e.kind)}</td>
+            <td>${memberCell(e, known)}</td>
+            <td>${groups.get(String(e.chatId)) ?? String(e.chatId)}</td>
+            <td class="small muted">${eventDetail(e)}</td>
+          </tr>`,
+        )}
+        ${rows.length ? "" : html`<tr><td colspan="5" class="empty">Hali hodisa yo'q</td></tr>`}
+      </table>`;
+    } else {
+      const [n, rows] = await Promise.all([
+        prisma.channelMember.count({ where: memberWhere }),
+        prisma.channelMember.findMany({
+          where: memberWhere,
+          orderBy: tab === "active" ? { joinedAt: { sort: "desc", nulls: "last" } } : { leftAt: { sort: "desc", nulls: "last" } },
+          skip: (pageNo - 1) * PAGE_SIZE,
+          take: PAGE_SIZE,
+        }),
+      ]);
+      const known = await knownClients(rows.map((r) => r.userId));
+      total = n;
+      table = html`<table>
+        <tr><th>Foydalanuvchi</th><th>Kanal</th><th>Holat</th><th>Qo'shilgan</th>${tab === "left" ? html`<th>Chiqib ketgan</th>` : ""}</tr>
+        ${rows.map(
+          (m) => html`<tr>
+            <td>${memberCell(m, known)}</td>
+            <td>${groups.get(String(m.chatId)) ?? String(m.chatId)}</td>
+            <td>${memberStatus(m.status)}</td>
+            <td class="small">${fmtDate(m.joinedAt)}</td>
+            ${tab === "left" ? html`<td class="small">${fmtDate(m.leftAt)}</td>` : ""}
+          </tr>`,
+        )}
+        ${rows.length ? "" : html`<tr><td colspan="5" class="empty">Hech kim topilmadi</td></tr>`}
+      </table>`;
+    }
+
+    const url = (t: string) => `/members?tab=${t}${ch !== null ? `&ch=${ch}` : ""}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
+    return c.html(
+      page(
+        "Kanal a'zolari",
+        "/members",
+        html`${heading("megaphone", "Kanal a'zolari", "Sotuvchilar kanallariga kim qo'shildi va kim chiqib ketdi")}
+        <div class="note">${icon("info")}<span>Telegram bot API kanal obunachilarining to'liq ro'yxatini bermaydi. Bu yerda bot kanalga admin bo'lgan paytdan keyingi qo'shilish va chiqishlar ko'rinadi. Kanaldagi jami obunachilar soni «Kategoriyalar» sahifasida.</span></div>
+        <div class="grid">
+          ${kpi("users", activeN, "Kuzatilayotgan a'zolar", "blue")}
+          ${kpi("userPlus", joinedToday, "Bugun qo'shildi", "green", html`7 kunda: ${joinedWeek}`)}
+          ${kpi("userMinus", leftToday, "Bugun chiqib ketdi", "red", html`7 kunda: ${leftWeek}`)}
+          ${kpi("trending", joinedWeek - leftWeek, "7 kunlik o'sish", joinedWeek >= leftWeek ? "green" : "red")}
+        </div>
+        <div class="toolbar" style="margin-top:18px">
+          ${tabs([
+            [url("events"), "Hodisalar", tab === "events", eventsN],
+            [url("active"), "Kanalda", tab === "active", activeN],
+            [url("left"), "Chiqib ketganlar", tab === "left", leftN],
+          ])}
+          <span class="spacer"></span>
+          <form class="row" method="get" action="/members">
+            <input type="hidden" name="tab" value="${tab}">
+            <select name="ch" onchange="this.form.submit()"><option value="">Barcha kanallar</option>
+              ${[...groups].map(([id, title]) => html`<option value="${id}" ${ch !== null && String(ch) === id ? "selected" : ""}>${title}</option>`)}
+            </select>
+            <input name="q" value="${q}" placeholder="Ism, @username yoki ID" size="22">
+            <button>${icon("search")}Qidirish</button>
+          </form>
+        </div>
+        <div class="scroll">${table}</div>
+        ${pager(c, pageNo, total)}`,
       ),
     );
   });
@@ -265,17 +457,20 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         include: { _count: { select: { orders: true } } },
       }),
     ]);
-    const tab = (f: string, label: string) =>
-      html`<a class="btn ${filter === f ? "primary" : ""}" href="/clients?f=${f}${q ? `&q=${encodeURIComponent(q)}` : ""}">${label}</a>`;
+    const furl = (f: string) => `/clients?f=${f}${q ? `&q=${encodeURIComponent(q)}` : ""}`;
     return c.html(
       page(
         "Mijozlar",
         "/clients",
-        html`${heading("users", "Mijozlar")}
+        html`${heading("users", "Mijozlar", "Botga kirgan foydalanuvchilar va ularning zakazlari")}
         ${flashFrom(c)}
         <div class="toolbar">
-          ${tab("clients", "Mijozlar")} ${tab("all", "Barcha foydalanuvchilar")} ${tab("banned", "Bloklanganlar")}
-          <span class="spacer" style="flex:1"></span>
+          ${tabs([
+            [furl("clients"), "Mijozlar", filter === "clients", filter === "clients" ? total : undefined],
+            [furl("all"), "Barcha foydalanuvchilar", filter === "all", filter === "all" ? total : undefined],
+            [furl("banned"), "Bloklanganlar", filter === "banned", filter === "banned" ? total : undefined],
+          ])}
+          <span class="spacer"></span>
           <form class="row" method="get" action="/clients">
             <input type="hidden" name="f" value="${filter}">
             <input name="q" value="${q}" placeholder="Ism, @username, telefon yoki ID" size="30">
@@ -283,12 +478,15 @@ export function createPanel({ api, botUsername }: Deps): Hono {
           </form>
         </div>
         <div class="scroll"><table>
-          <tr><th>Ism</th><th>Username</th><th>Telefon</th><th>Til</th><th>Manba</th><th class="num">Zakazlar</th><th>Qo'shilgan</th><th></th></tr>
+          <tr><th>Mijoz</th><th>Telefon</th><th>Til</th><th>Manba</th><th class="num">Zakazlar</th><th>Qo'shilgan</th><th></th></tr>
           ${users.map(
             (u) => html`<tr>
-              <td><a href="/clients/${String(u.id)}">${u.fullName || String(u.id)}</a>
-                ${u.isBanned ? html` <span class="tag red">bloklangan</span>` : ""}</td>
-              <td>${u.username ? html`<a href="https://t.me/${u.username}" target="_blank" rel="noopener">@${u.username}</a>` : html`<span class="muted">—</span>`}</td>
+              <td>${person(
+                u.fullName,
+                u.id,
+                html`${u.username ? html`<a href="https://t.me/${u.username}" target="_blank" rel="noopener">@${u.username}</a>` : html`ID ${String(u.id)}`}${u.isBanned ? html` · <span class="tag red">bloklangan</span>` : ""}`,
+                `/clients/${String(u.id)}`,
+              )}</td>
               <td>${u.phone ?? html`<span class="muted">—</span>`}</td>
               <td class="small">${u.lang ?? "—"}</td>
               <td class="small">${u.source ?? "—"}</td>
@@ -297,7 +495,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
               <td><a class="btn" href="/clients/${String(u.id)}">Ochish</a></td>
             </tr>`,
           )}
-          ${users.length ? "" : html`<tr><td colspan="8" class="muted">Hech kim topilmadi</td></tr>`}
+          ${users.length ? "" : html`<tr><td colspan="7" class="empty">Hech kim topilmadi</td></tr>`}
         </table></div>
         ${pager(c, pageNo, total)}`,
       ),
@@ -306,10 +504,15 @@ export function createPanel({ api, botUsername }: Deps): Hono {
 
   app.get("/clients/:id{[0-9]+}", async (c) => {
     const id = BigInt(c.req.param("id"));
-    const u = await prisma.user.findUnique({
-      where: { id },
-      include: { orders: { orderBy: { createdAt: "desc" }, take: 100, include: { category: true } } },
-    });
+    const [u, memberships, events, groups] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id },
+        include: { orders: { orderBy: { createdAt: "desc" }, take: 100, include: { category: true } } },
+      }),
+      prisma.channelMember.findMany({ where: { userId: id }, orderBy: { updatedAt: "desc" } }),
+      prisma.channelEvent.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 20 }),
+      channelTitles(),
+    ]);
     if (!u) return c.html(page("Topilmadi", "/clients", html`<h1>Foydalanuvchi topilmadi</h1><a class="btn" href="/clients">${icon("arrowLeft")}Mijozlar</a>`), 404);
     const profile = u.username ? `https://t.me/${u.username}` : u.phone ? `https://t.me/+${u.phone.replace(/\D/g, "")}` : "";
     return c.html(
@@ -317,20 +520,16 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         u.fullName,
         "/clients",
         html`<p><a class="btn" href="/clients">${icon("arrowLeft")}Mijozlar</a></p>
-        <h1>${u.fullName || String(u.id)} ${u.isBanned ? html`<span class="tag red">bloklangan</span>` : ""}</h1>
         ${flashFrom(c)}
-        <div class="grid">
-          <div class="card">
-            <div class="muted small">Telegram ID</div><div><code>${String(u.id)}</code></div>
-            <div class="muted small" style="margin-top:8px">Username</div><div>${u.username ? `@${u.username}` : "—"}</div>
-            <div class="muted small" style="margin-top:8px">Telefon</div><div>${u.phone ?? "—"}</div>
+        <div class="card page-head">
+          <div class="profile">
+            <span class="av lg" style="--h:${Number(u.id % 360n)}">${(u.fullName || "?").split(/\s+/).slice(0, 2).map((w) => [...w][0]?.toUpperCase() ?? "").join("")}</span>
+            <div>
+              <h1>${u.fullName || String(u.id)} ${u.isBanned ? html`<span class="tag red">bloklangan</span>` : ""}</h1>
+              <div class="sub">${u.username ? `@${u.username} · ` : ""}${u.phone ?? "telefon yo'q"} · ${u.orders.length} ta zakaz</div>
+            </div>
           </div>
-          <div class="card">
-            <div class="muted small">Til</div><div>${u.lang ?? "—"}</div>
-            <div class="muted small" style="margin-top:8px">Manba</div><div>${u.source ?? "—"}</div>
-            <div class="muted small" style="margin-top:8px">Qo'shilgan / oxirgi faollik</div><div>${fmtDate(u.createdAt)} · ${fmtDate(u.lastSeenAt)}</div>
-          </div>
-          <div class="card row" style="align-content:center">
+          <div class="row">
             ${profile ? html`<a class="btn primary" href="${profile}" target="_blank" rel="noopener">${icon("send")}Telegramda ochish</a>` : ""}
             <form method="post" action="/clients/${String(u.id)}/ban" class="inline">
               <input type="hidden" name="banned" value="${u.isBanned ? "0" : "1"}">
@@ -340,15 +539,48 @@ export function createPanel({ api, botUsername }: Deps): Hono {
             </form>
           </div>
         </div>
-        <h2>Zakazlar (${u.orders.length})</h2>
-        <div class="scroll"><table>
-          <tr><th>#</th><th>Kategoriya</th><th>Mahsulot</th><th>Holat</th><th>Sana</th></tr>
-          ${u.orders.map(
-            (o) => html`<tr><td>${o.id}</td><td>${o.category.nameUz}</td><td>${o.product}</td>
-              <td>${statusBadge(o.status)}</td><td class="small muted">${fmtDate(o.createdAt)}</td></tr>`,
+        <div class="cols">
+          ${panel(
+            "package",
+            `Zakazlar (${u.orders.length})`,
+            html`<div class="scroll"><table>
+              <tr><th>#</th><th>Kategoriya</th><th>Mahsulot</th><th>Holat</th><th>Sana</th></tr>
+              ${u.orders.map(
+                (o) => html`<tr><td class="muted">${o.id}</td><td>${o.category.nameUz}</td><td>${o.product}</td>
+                  <td>${statusBadge(o.status)}</td><td class="small muted">${fmtDate(o.createdAt)}</td></tr>`,
+              )}
+              ${u.orders.length ? "" : html`<tr><td colspan="5" class="empty">Zakaz yo'q</td></tr>`}
+            </table></div>`,
           )}
-          ${u.orders.length ? "" : html`<tr><td colspan="5" class="muted">Zakaz yo'q</td></tr>`}
-        </table></div>`,
+          <div class="stack">
+            ${panel(
+              "users",
+              "Ma'lumotlar",
+              html`<dl class="kv">
+                <dt>Telegram ID</dt><dd><code>${String(u.id)}</code></dd>
+                <dt>Username</dt><dd>${u.username ? `@${u.username}` : "—"}</dd>
+                <dt>Telefon</dt><dd>${u.phone ?? "—"}</dd>
+                <dt>Til</dt><dd>${u.lang ?? "—"}</dd>
+                <dt>Manba</dt><dd>${u.source ?? "—"}</dd>
+                <dt>Qo'shilgan</dt><dd>${fmtDate(u.createdAt)}</dd>
+                <dt>Oxirgi faollik</dt><dd>${fmtDate(u.lastSeenAt)}</dd>
+              </dl>`,
+            )}
+            ${panel(
+              "megaphone",
+              "Sotuvchilar kanallari",
+              memberships.length
+                ? html`${memberships.map(
+                    (m) => html`<div class="row" style="justify-content:space-between;margin:6px 0">
+                      <span>${groups.get(String(m.chatId)) ?? String(m.chatId)}</span>
+                      ${m.isActive ? html`<span class="tag green">kanalda</span>` : html`<span class="tag red">chiqib ketgan</span>`}
+                    </div>`,
+                  )}
+                  ${events.length ? memberFeed(events, groups) : ""}`
+                : html`<div class="muted">Kanallarga qo'shilgani qayd etilmagan</div>`,
+            )}
+          </div>
+        </div>`,
       ),
     );
   });
@@ -371,10 +603,9 @@ export function createPanel({ api, botUsername }: Deps): Hono {
       page(
         "Kategoriyalar",
         "/categories",
-        html`${heading("folder", "Kategoriyalar")}
+        html`${heading("folder", "Kategoriyalar", "Bo'limlar va ularga ulangan sotuvchilar kanallari", html`<a class="btn primary" href="/categories/new">${icon("plus")}Yangi kategoriya</a>`)}
         ${flashFrom(c)}
-        <div class="toolbar"><a class="btn primary" href="/categories/new">${icon("plus")}Yangi kategoriya</a>
-          <span class="muted small">Kanal ulash: botni sotuvchilar kanaliga admin qiling — bot sizga bo'lim tanlashni yuboradi (yoki kanalda <code>/link</code>).</span></div>
+        <div class="note">${icon("info")}<span>Kanal ulash: botni sotuvchilar kanaliga admin qiling — bot sizga bo'lim tanlashni yuboradi (yoki kanalda <code>/link</code>).</span></div>
         <div class="scroll"><table>
           <tr><th></th><th>Nomi</th><th>Kanal</th><th class="num">Zakazlar</th><th>Holat</th><th>Instagram havolasi</th><th></th></tr>
           ${cats.map((x, i) => {
@@ -387,7 +618,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
               </div></td>
               <td><b>${x.nameUz}</b><div class="small muted">${x.nameUzCyrl} · ${x.nameRu} · <code style="white-space:nowrap">${x.slug}</code></div></td>
               <td>${g
-                ? html`${g.title} ${g.botIsAdmin ? "" : html`<span class="tag red">bot admin emas</span>`}`
+                ? html`${g.title} ${g.botIsAdmin ? "" : html`<span class="tag red">bot admin emas</span>`}<div class="small muted"><a href="/members?ch=${String(g.chatId)}">${g.membersCount} obunachi</a></div>`
                 : html`<span class="tag red">ulanmagan</span>`}</td>
               <td class="num">${x._count.orders}</td>
               <td>${x.isActive ? html`<span class="tag green">ko'rinadi</span>` : html`<span class="tag">yashirin</span>`}</td>
@@ -398,7 +629,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
               </div></td>
             </tr>`;
           })}
-          ${cats.length ? "" : html`<tr><td colspan="7" class="muted">Kategoriya yo'q</td></tr>`}
+          ${cats.length ? "" : html`<tr><td colspan="7" class="empty">Kategoriya yo'q</td></tr>`}
         </table></div>`,
       ),
     );
@@ -540,7 +771,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
       page(
         "Zakazlar",
         "/orders",
-        html`${heading("package", "Zakazlar")}
+        html`${heading("package", "Zakazlar", `Jami ${total} ta zakaz`)}
         <form class="toolbar" method="get" action="/orders">
           <select name="status"><option value="">Barcha holatlar</option>
             ${Object.entries(STATUS_LABEL).map(([k, l]) => html`<option value="${k}" ${k === status ? "selected" : ""}>${l}</option>`)}
@@ -551,14 +782,14 @@ export function createPanel({ api, botUsername }: Deps): Hono {
           <button>${icon("search")}Ko'rsatish</button>
         </form>
         <div class="scroll"><table>
-          <tr><th>#</th><th>Mijoz</th><th>Telefon</th><th>Kategoriya</th><th>Mahsulot</th><th>Holat</th><th>Sana</th></tr>
+          <tr><th>#</th><th>Mijoz</th><th>Kategoriya</th><th>Mahsulot</th><th>Holat</th><th>Sana</th></tr>
           ${orders.map(
-            (o) => html`<tr><td>${o.id}</td>
-              <td><a href="/clients/${String(o.userId)}">${o.user.fullName || String(o.userId)}</a></td>
-              <td>${o.phone}</td><td>${o.category.nameUz}</td><td>${o.product}</td>
-              <td>${statusBadge(o.status)}</td><td class="small muted">${fmtDate(o.createdAt)}</td></tr>`,
+            (o) => html`<tr><td class="muted">${o.id}</td>
+              <td>${person(o.user.fullName, o.userId, o.phone, `/clients/${String(o.userId)}`)}</td>
+              <td>${o.category.nameUz}</td><td>${o.product}</td>
+              <td>${statusBadge(o.status)}</td><td class="small muted" title="${ago(o.createdAt)}">${fmtDate(o.createdAt)}</td></tr>`,
           )}
-          ${orders.length ? "" : html`<tr><td colspan="7" class="muted">Zakaz yo'q</td></tr>`}
+          ${orders.length ? "" : html`<tr><td colspan="6" class="empty">Zakaz yo'q</td></tr>`}
         </table></div>
         ${pager(c, pageNo, total)}`,
       ),

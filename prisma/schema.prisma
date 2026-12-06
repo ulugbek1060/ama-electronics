@@ -156,3 +156,40 @@ model OrderContact {
   @@id([orderId, userId])
   @@map("order_contacts")
 }
+
+/// Sotuvchilar kanalidagi a'zolar (bot admin bo'lgandan keyingi `chat_member` update'lardan yig'iladi)
+model ChannelMember {
+  chatId    BigInt    @map("chat_id")
+  userId    BigInt    @map("user_id")
+  username  String?
+  fullName  String    @map("full_name")
+  status    String // member | administrator | creator | restricted | left | kicked
+  isActive  Boolean   @map("is_active") // hozir kanalda
+  joinedAt  DateTime? @map("joined_at")
+  leftAt    DateTime? @map("left_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@id([chatId, userId])
+  @@index([chatId, isActive])
+  @@index([userId])
+  @@map("channel_members")
+}
+
+/// Kanalga qo'shilish / chiqish tarixi
+model ChannelEvent {
+  id         Int      @id @default(autoincrement())
+  chatId     BigInt   @map("chat_id")
+  userId     BigInt   @map("user_id")
+  username   String?
+  fullName   String   @map("full_name")
+  kind       String // join | leave | kick
+  actorId    BigInt?  @map("actor_id") // boshqa odam qo'shgan / chiqargan bo'lsa
+  actorName  String?  @map("actor_name")
+  inviteLink String?  @map("invite_link") // qaysi havola orqali kelgan
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([chatId, createdAt])
+  @@index([userId])
+  @@map("channel_events")
+}

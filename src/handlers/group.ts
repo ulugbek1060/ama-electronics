@@ -9,6 +9,7 @@ import { ack, idArg } from "../lib/ui.ts";
 import { logger } from "../logger.ts";
 import { categories, categoryLabel, getCategory, invalidateCatalog } from "../services/catalog.ts";
 import { refreshGroupOrder } from "../services/orders.ts";
+import { recordChatMember } from "../services/members.ts";
 import { getSetting } from "../services/settings.ts";
 import { isAdmin, notifyAdmins } from "../services/users.ts";
 
@@ -148,6 +149,14 @@ groupHandlers.on("chat_join_request", async (ctx) => {
       parse_mode: "HTML",
     })
     .catch(() => {});
+});
+
+// ───────────── Kanalga kim qo'shildi / kim chiqib ketdi (panelda ko'rinadi) ─────────────
+// Telegram bu update'ni faqat bot admin bo'lgan kanallardan va allowed_updates da "chat_member" bo'lsa yuboradi.
+
+groupHandlers.on("chat_member", async (ctx) => {
+  const kind = await recordChatMember(ctx.chatMember);
+  if (kind) logger.info({ chat: ctx.chatMember.chat.id, user: ctx.chatMember.new_chat_member.user.id, kind }, "channel member");
 });
 
 // ───────────── Bot kanalga qo'shildi / huquqi olindi ─────────────
