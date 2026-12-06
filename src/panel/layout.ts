@@ -300,7 +300,7 @@ export function page(title: string, active: string, body: Html, opts: { bare?: b
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · Oga CRM</title>
+<title>${title} · Ama Electronics</title>
 <style>${raw(CSS)}</style>
 </head>
 <body>
@@ -309,14 +309,14 @@ ${
     ? html`<div class="login-wrap">${body}</div>`
     : html`<div class="shell">
   <aside>
-    <div class="brand"><span class="logo">${icon("cart", 18)}</span><div>Oga CRM<small>Sotuvchi Oga</small></div></div>
+    <div class="brand"><span class="logo">${icon("cart", 18)}</span><div>Ama Electronics<small>CRM panel</small></div></div>
     <div class="nav-t">Menyu</div>
     <nav>${NAV.map(([href, ic, label]) => html`<a href="${href}" class="${active === href ? "on" : ""}">${icon(ic, 18)}${label}</a>`)}</nav>
     <div class="foot"><form method="post" action="/logout" class="inline"><button>${icon("logout", 18)}Chiqish</button></form></div>
   </aside>
   <div>
     <div class="topbar">
-      <div class="crumbs">Oga CRM${section && section !== title ? html` / ${section}` : ""} / <b>${title}</b></div>
+      <div class="crumbs">Ama Electronics${section && section !== title ? html` / ${section}` : ""} / <b>${title}</b></div>
       <form method="get" action="/clients"><input type="hidden" name="f" value="all">${icon("search", 15)}<input name="q" placeholder="Mijoz qidirish: ism, telefon, @username"></form>
       <span class="today">${icon("calendar", 14)} ${today()}</span>
     </div>

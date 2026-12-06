@@ -1,4 +1,4 @@
-# Sotuvchi Oga Bot
+# Ama Electronics Bot
 
 Mijoz botga kerakli texnikani yozadi — bot zakazni shu bo'lim sotuvchilari kanaliga post qilib yuboradi,
 birinchi qabul qilgan sotuvchi mijozga shaxsiy chatda yozadi va savdolashadi.

@@ -1,8 +1,8 @@
 /**
  * Ma'lumotlarni bir bazadan boshqasiga ko'chirish (pg_dump kerak emas).
  *
- *   Eksport:  npx tsx scripts/transfer-data.ts export oga-data.json
- *   Import:   npx tsx scripts/transfer-data.ts import oga-data.json
+ *   Eksport:  npx tsx scripts/transfer-data.ts export ama-data.json
+ *   Import:   npx tsx scripts/transfer-data.ts import ama-data.json
  *
  * Import bo'sh bazaga qilinadi (`prisma migrate deploy` dan keyin, seed'dan OLDIN).
  * Mijozlar, bo'limlar, guruhlar, zakazlar, adminlar va sozlamalar ko'chadi;

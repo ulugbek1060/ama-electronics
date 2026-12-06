@@ -177,7 +177,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         "Kirish",
         "",
         html`<div class="card login">
-          <h1><span class="logo">${icon("cart", 20)}</span><span>Oga CRM</span></h1>
+          <h1><span class="logo">${icon("cart", 20)}</span><span>Ama Electronics</span></h1>
           ${flashFrom(c)}
           <form method="post" action="/login" class="form">
             <label>Parol <input type="password" name="password" autofocus required></label>

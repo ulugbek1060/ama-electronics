@@ -4,7 +4,7 @@ lang-choose = 🌐 Tilni tanlang · Тилни танланг · Выберит�
 
 ## Umumiy
 main-title =
-    <b>Sotuvchi Oga</b> — kerakli texnikani yozing, sotuvchilar o'zlari sizga taklif bilan yozishadi.
+    <b>Ama Electronics</b> — kerakli texnikani yozing, sotuvchilar o'zlari sizga taklif bilan yozishadi.
 btn-order = 🛒 Zakaz berish
 btn-my = 📋 Mening zakazlarim
 btn-settings = ⚙️ Sozlamalar

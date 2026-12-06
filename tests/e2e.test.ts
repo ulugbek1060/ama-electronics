@@ -38,7 +38,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
           ? { status: "administrator", user: { id: BOT_ID }, can_post_messages: true, can_edit_messages: true, can_invite_users: true }
           : { status: "member", user: { id: p.user_id } };
       case "getChat":
-        return { id: p.chat_id, type: "channel", title: "Oga Smartfon sotuvchilar" };
+        return { id: p.chat_id, type: "channel", title: "Ama Smartfon sotuvchilar" };
       case "createChatInviteLink":
         return { invite_link: "https://t.me/+sellers", creates_join_request: true };
       case "getChatMemberCount":
@@ -97,8 +97,8 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
         botInfo: {
           id: BOT_ID,
           is_bot: true,
-          first_name: "Oga",
-          username: "sotuvchi_oga_bot",
+          first_name: "Ama",
+          username: "ama_electronics_bot",
           can_join_groups: true,
           can_read_all_group_messages: false,
           supports_inline_queries: false,
@@ -128,7 +128,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
       channel_post: {
         message_id: ++msgId,
         date: 0,
-        chat: { id: GROUP, type: "channel", title: "Oga Smartfon sotuvchilar" },
+        chat: { id: GROUP, type: "channel", title: "Ama Smartfon sotuvchilar" },
         text: "/link",
         entities: [{ type: "bot_command", offset: 0, length: 5 }],
       },
@@ -147,7 +147,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
   it("botni kanalga admin qilgan bot adminiga bo'lim tanlash yuboriladi", async () => {
     const CH = -1009876543210;
     calls = [];
-    const member = (status: string) => ({ status, user: { id: BOT_ID, is_bot: true, first_name: "Oga" } });
+    const member = (status: string) => ({ status, user: { id: BOT_ID, is_bot: true, first_name: "Ama" } });
     await send({
       my_chat_member: {
         chat: { id: CH, type: "channel", title: "Noutbuk sotuvchilar" },
@@ -318,7 +318,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
 
   it("kanalga qo'shilish va chiqish bazaga yoziladi", async () => {
     const member = (u: number, status: string, from = u, extra: Record<string, unknown> = {}) => ({
-      chat: { id: GROUP, type: "channel", title: "Oga Smartfon sotuvchilar" },
+      chat: { id: GROUP, type: "channel", title: "Ama Smartfon sotuvchilar" },
       from: user(from),
       date: Math.floor(Date.now() / 1000),
       old_chat_member: { status: status === "member" ? "left" : "member", user: user(u) },

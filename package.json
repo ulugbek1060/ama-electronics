@@ -1,7 +1,7 @@
 {
-  "name": "sotuvchi-oga-bot",
+  "name": "ama-electronics-bot",
   "version": "1.0.0",
-  "description": "Sotuvchi Oga — Telegram bot for tech marketplace groups",
+  "description": "Ama Electronics — Telegram bot for tech marketplace groups",
   "scripts": {
     "test": "vitest run",
     "dev": "tsx watch src/bot.ts",

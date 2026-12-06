@@ -1,4 +1,4 @@
-// Sotuvchi Oga Bot — ma'lumotlar modeli
+// Ama Electronics Bot — ma'lumotlar modeli
 // Oqim: mijoz (Instagram → bot) → til → telefon → bo'lim → mahsulot nomi → zakaz guruhga → sotuvchi qabul qiladi
 
 generator client {
