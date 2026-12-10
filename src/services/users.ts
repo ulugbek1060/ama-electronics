@@ -10,7 +10,7 @@ export async function touchUser(from: TgUser): Promise<User> {
   return prisma.user.upsert({
     where: { id: BigInt(from.id) },
     create: { id: BigInt(from.id), username: from.username ?? null, fullName },
-    update: { username: from.username ?? null, fullName, lastSeenAt: new Date() },
+    update: { username: from.username ?? null, fullName, lastSeenAt: new Date(), botBlocked: false },
   });
 }
 

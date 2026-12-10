@@ -9,6 +9,7 @@ const NAV: Array<[string, IconName, string]> = [
   ["/clients", "users", "Mijozlar"],
   ["/orders", "package", "Zakazlar"],
   ["/members", "megaphone", "Kanal a'zolari"],
+  ["/broadcasts", "send", "Xabar yuborish"],
   ["/categories", "folder", "Kategoriyalar"],
 ];
 
@@ -267,6 +268,21 @@ const CSS = `
   .profile h1 { font-size:20px; }
   dl.kv { display:grid; grid-template-columns:auto 1fr; gap:8px 16px; margin:0; }
   dl.kv dt { color:var(--muted); font-size:13px; } dl.kv dd { margin:0; font-weight:500; }
+
+  /* ── Ommaviy xabar ── */
+  textarea { width:100%; resize:vertical; min-height:150px; line-height:1.5; }
+  textarea:focus { outline:2px solid color-mix(in srgb,var(--accent) 40%,transparent); border-color:var(--accent); }
+  .bc-form { max-width:none; }
+  .counter { font-size:12px; color:var(--muted); text-align:right; } .counter.over { color:var(--danger); font-weight:600; }
+  .tg-preview { background:#8eb3d1; background-image:linear-gradient(160deg,#a7c4dc,#7fa6c6); border-radius:12px; padding:18px; min-height:220px; display:flex; align-items:flex-end; }
+  @media (prefers-color-scheme: dark) { .tg-preview { background:#0e1621; background-image:none; } }
+  .tg-msg { background:var(--card); border-radius:12px 12px 12px 4px; max-width:340px; overflow:hidden; box-shadow:0 1px 2px rgba(0,0,0,.15); }
+  .tg-msg img { display:block; width:100%; max-height:360px; object-fit:cover; }
+  .tg-msg .tx { padding:8px 12px; white-space:pre-wrap; word-break:break-word; font-size:14px; }
+  .tg-msg .tx:empty { display:none; }
+  .progress { height:8px; border-radius:99px; background:var(--soft); overflow:hidden; min-width:120px; }
+  .progress span { display:block; height:100%; background:linear-gradient(90deg,#6366f1,#8b5cf6); }
+  .bc-text { max-width:420px; white-space:pre-wrap; word-break:break-word; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 
   /* ── Kirish ── */
   .login-wrap { min-height:100vh; display:grid; place-items:center; background:radial-gradient(1200px 600px at 10% -10%,#e0e7ff,transparent),var(--bg); }

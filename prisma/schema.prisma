@@ -18,6 +18,7 @@ model User {
   lang       String? // uz | uz-Cyrl | ru ; null = hali tanlanmagan
   source     String? // qayerdan kelgan: ig, tg, ... (birinchi kirishdagi deep link)
   isBanned   Boolean  @default(false) @map("is_banned")
+  botBlocked Boolean  @default(false) @map("bot_blocked") // botni bloklagan (xabar yetib bormaydi)
   createdAt  DateTime @default(now()) @map("created_at")
   lastSeenAt DateTime @default(now()) @map("last_seen_at")
 
@@ -192,4 +193,25 @@ model ChannelEvent {
   @@index([chatId, createdAt])
   @@index([userId])
   @@map("channel_events")
+}
+
+/// Paneldan barcha bot foydalanuvchilariga yuborilgan xabar (skidka, yangilik)
+model Broadcast {
+  id           Int       @id @default(autoincrement())
+  text         String    @default("")
+  hasPhoto     Boolean   @default(false) @map("has_photo")
+  photoFileId  String?   @map("photo_file_id") // birinchi yuborishdan keyin Telegram file_id
+  audience     String // all | clients | admins
+  status       String    @default("sending") // sending | done | cancelled | failed
+  error        String?
+  total        Int       @default(0)
+  sent         Int       @default(0)
+  failed       Int       @default(0)
+  blocked      Int       @default(0) // botni bloklaganlar
+  cursor       BigInt    @default(0) // oxirgi ishlangan user id (qayta ishga tushganda davom etish uchun)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  finishedAt   DateTime? @map("finished_at")
+
+  @@index([createdAt])
+  @@map("broadcasts")
 }

@@ -8,6 +8,7 @@ import { prisma } from "./db.ts";
 import { t } from "./i18n.ts";
 import { logger } from "./logger.ts";
 import { startPanel } from "./panel/server.ts";
+import { resumeBroadcasts } from "./services/broadcast.ts";
 import { purgeOldStates } from "./services/state.ts";
 
 if (config.SENTRY_DSN) Sentry.init({ dsn: config.SENTRY_DSN, tracesSampleRate: 0 });
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
   }
 
   const panel = startPanel({ api: bot.api, botUsername: bot.botInfo.username ?? "" });
+  await resumeBroadcasts(bot.api).catch((err) => logger.error({ err }, "resume broadcasts failed"));
 
   const timer = setInterval(hourly, 60 * 60 * 1000);
   void hourly();

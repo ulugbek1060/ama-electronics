@@ -10,11 +10,24 @@ import { Hono, type Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { csrf } from "hono/csrf";
 import { html } from "hono/html";
+import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { config } from "../config.ts";
 import { prisma } from "../db.ts";
 import type { OrderStatus, Prisma } from "../generated/prisma/client.ts";
 import { logger } from "../logger.ts";
+import {
+  activeBroadcast,
+  AUDIENCES,
+  CAPTION_MAX,
+  cancelBroadcast,
+  countAudience,
+  isAudience,
+  PHOTO_MAX_BYTES,
+  startBroadcast,
+  TEXT_MAX,
+  type Audience,
+} from "../services/broadcast.ts";
 import { invalidateCatalog } from "../services/catalog.ts";
 import { startOfTashkentDay } from "../services/orders.ts";
 import { setBanned } from "../services/users.ts";
@@ -745,6 +758,165 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     await prisma.$transaction([prisma.group.deleteMany({ where: { categoryId: id } }), prisma.category.delete({ where: { id } })]);
     invalidateCatalog();
     return back(c, "/categories", `«${x.nameUz}» o'chirildi`);
+  });
+
+  // ── Ommaviy xabar (skidka, yangiliklar) ──
+  const BC_STATUS: Record<string, [string, string]> = {
+    sending: ["Yuborilmoqda", "amber"],
+    done: ["Yuborildi", "green"],
+    cancelled: ["To'xtatildi", "slate"],
+    failed: ["Xato", "red"],
+  };
+  const bcStatus = (s: string) => {
+    const [label, tone] = BC_STATUS[s] ?? [s, "slate"];
+    return html`<span class="tag ${tone}">${label}</span>`;
+  };
+  const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+  app.get("/broadcasts", async (c) => {
+    const [active, history, ...counts] = await Promise.all([
+      activeBroadcast(),
+      prisma.broadcast.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
+      ...(Object.keys(AUDIENCES) as Audience[]).map((a) => countAudience(a)),
+    ]);
+    const n = Object.fromEntries((Object.keys(AUDIENCES) as Audience[]).map((a, i) => [a, counts[i] ?? 0])) as Record<Audience, number>;
+    const blockedN = await prisma.user.count({ where: { botBlocked: true } });
+    const done = (b: { sent: number; failed: number; blocked: number }) => b.sent + b.failed + b.blocked;
+
+    const progress = active
+      ? panel(
+          "send",
+          `Yuborilmoqda: #${active.id}`,
+          html`<div class="row" style="gap:14px">
+              <div class="progress" style="flex:1"><span style="width:${active.total ? Math.min(100, Math.round((done(active) / active.total) * 100)) : 100}%"></span></div>
+              <b>${done(active)} / ${active.total}</b>
+            </div>
+            <p class="small muted">Yetkazildi: ${active.sent} · botni bloklagan: ${active.blocked} · xato: ${active.failed}. Sahifa o'zi yangilanadi.</p>
+            <form method="post" action="/broadcasts/${active.id}/cancel" class="inline">
+              <button class="danger" onclick="return confirm('Yuborish to\\'xtatilsinmi?')">${icon("xCircle")}To'xtatish</button>
+            </form>
+            <meta http-equiv="refresh" content="4">`,
+        )
+      : html`<form method="post" action="/broadcasts" enctype="multipart/form-data" class="cols" style="margin-top:0" id="bc">
+          <section class="card panel">
+            <div class="panel-h"><h2 class="h2i">${icon("pencil")}Yangi xabar</h2></div>
+            <div class="panel-b form bc-form">
+              <label>Matn
+                <textarea name="text" id="bc-text" maxlength="${TEXT_MAX}" placeholder="🔥 Chegirma! Barcha smartfonlarga −15% faqat shu hafta oxirigacha..."></textarea>
+                <span class="counter" id="bc-count"></span>
+              </label>
+              <label>Rasm (ixtiyoriy, JPG/PNG/WEBP, 10 MB gacha)
+                <input type="file" name="photo" id="bc-photo" accept="${PHOTO_TYPES.join(",")}">
+              </label>
+              <label>Kimga
+                <select name="audience" id="bc-aud">
+                  ${(Object.keys(AUDIENCES) as Audience[]).map((a) => html`<option value="${a}" data-n="${n[a]}">${AUDIENCES[a]} — ${n[a]} kishi</option>`)}
+                </select>
+              </label>
+              <div class="row">
+                <button class="primary" id="bc-send">${icon("send")}Yuborish</button>
+                <span class="small muted">Avval «Sinov: faqat adminlarga» bilan o'zingizga yuborib ko'ring.</span>
+              </div>
+            </div>
+          </section>
+          <section class="card panel">
+            <div class="panel-h"><h2 class="h2i">${icon("eye")}Telegramda ko'rinishi</h2></div>
+            <div class="panel-b"><div class="tg-preview"><div class="tg-msg"><img id="bc-img" alt="" hidden><div class="tx" id="bc-tx"></div></div></div></div>
+          </section>
+        </form>
+        <script>
+          (() => {
+            const t = document.getElementById("bc-text"), f = document.getElementById("bc-photo"), cnt = document.getElementById("bc-count");
+            const img = document.getElementById("bc-img"), tx = document.getElementById("bc-tx"), aud = document.getElementById("bc-aud");
+            const limit = () => (f.files.length ? ${CAPTION_MAX} : ${TEXT_MAX});
+            const upd = () => {
+              tx.textContent = t.value;
+              const over = t.value.length > limit();
+              cnt.textContent = t.value.length + " / " + limit() + (f.files.length ? " (rasm bilan)" : "");
+              cnt.classList.toggle("over", over);
+            };
+            t.addEventListener("input", upd);
+            f.addEventListener("change", () => {
+              const file = f.files[0];
+              if (file) { img.src = URL.createObjectURL(file); img.hidden = false; } else { img.hidden = true; img.removeAttribute("src"); }
+              upd();
+            });
+            document.getElementById("bc").addEventListener("submit", (e) => {
+              if (!t.value.trim() && !f.files.length) { e.preventDefault(); alert("Matn yozing yoki rasm tanlang"); return; }
+              if (t.value.length > limit()) { e.preventDefault(); alert("Matn juda uzun: rasm bilan ko'pi bilan ${CAPTION_MAX} belgi"); return; }
+              const o = aud.selectedOptions[0];
+              if (!confirm("Xabar " + o.dataset.n + " kishiga yuborilsinmi?")) { e.preventDefault(); return; }
+              document.getElementById("bc-send").disabled = true;
+            });
+            upd();
+          })();
+        </script>`;
+
+    return c.html(
+      page(
+        "Xabar yuborish",
+        "/broadcasts",
+        html`${heading("send", "Xabar yuborish", "Skidka va yangiliklar — botdan foydalanayotgan barcha mijozlarga")}
+        ${flashFrom(c)}
+        <div class="grid">
+          ${kpi("users", n.all, "Xabar oladiganlar", "blue", "bloklanmagan va botni o'chirmaganlar")}
+          ${kpi("phone", n.clients, "Raqam ulashgan mijozlar", "green")}
+          ${kpi("userX", blockedN, "Botni bloklaganlar", "red", "ularga xabar yetmaydi")}
+        </div>
+        <div style="margin-top:14px">${progress}</div>
+        ${panel(
+          "clock",
+          "Yuborilganlar tarixi",
+          html`<div class="scroll"><table>
+            <tr><th>#</th><th>Xabar</th><th>Kimga</th><th>Holat</th><th class="num">Yetkazildi</th><th class="num">Bloklagan</th><th class="num">Xato</th><th>Sana</th></tr>
+            ${history.map(
+              (b) => html`<tr>
+                <td class="muted">${b.id}</td>
+                <td>${b.hasPhoto ? html`<span class="tag violet">${icon("image", 13)}rasm</span> ` : ""}<div class="bc-text small">${b.text || html`<span class="muted">matnsiz</span>`}</div></td>
+                <td class="small">${AUDIENCES[b.audience as Audience] ?? b.audience}</td>
+                <td>${bcStatus(b.status)}${b.error ? html`<div class="small muted">${b.error}</div>` : ""}${b.status === "sending" ? html`<div class="small muted">${done(b)} / ${b.total}</div>` : ""}</td>
+                <td class="num">${b.sent}</td>
+                <td class="num">${b.blocked}</td>
+                <td class="num">${b.failed}</td>
+                <td class="small muted" style="white-space:nowrap" title="${fmtDate(b.createdAt)}">${fmtDate(b.createdAt)}</td>
+              </tr>`,
+            )}
+            ${history.length ? "" : html`<tr><td colspan="8" class="empty">Hali xabar yuborilmagan</td></tr>`}
+          </table></div>`,
+          "",
+          "",
+        )}`,
+      ),
+    );
+  });
+
+  app.post(
+    "/broadcasts",
+    bodyLimit({ maxSize: PHOTO_MAX_BYTES + 512 * 1024, onError: (c) => back(c, "/broadcasts", "Rasm juda katta (10 MB gacha)", "err") }),
+    async (c) => {
+      const body = await c.req.parseBody();
+      const text = str(body.text).replace(/\r\n/g, "\n");
+      const audience = str(body.audience);
+      const file = body.photo instanceof File && body.photo.size > 0 ? body.photo : null;
+
+      if (!isAudience(audience)) return back(c, "/broadcasts", "Qabul qiluvchilarni tanlang", "err");
+      if (!text && !file) return back(c, "/broadcasts", "Matn yozing yoki rasm tanlang", "err");
+      if (file && !PHOTO_TYPES.includes(file.type)) return back(c, "/broadcasts", "Rasm JPG, PNG yoki WEBP bo'lishi kerak", "err");
+      if (file && file.size > PHOTO_MAX_BYTES) return back(c, "/broadcasts", "Rasm juda katta (10 MB gacha)", "err");
+      const max = file ? CAPTION_MAX : TEXT_MAX;
+      if (text.length > max) return back(c, "/broadcasts", `Matn juda uzun: ${text.length} belgi (ko'pi bilan ${max}${file ? ", rasm bilan" : ""})`, "err");
+      if (await activeBroadcast()) return back(c, "/broadcasts", "Oldingi xabar hali yuborilmoqda — tugashini kuting yoki to'xtating", "err");
+      if (!(await countAudience(audience))) return back(c, "/broadcasts", "Bu guruhda hech kim yo'q", "err");
+
+      const photo = file ? { data: new Uint8Array(await file.arrayBuffer()), name: file.name || "photo.jpg" } : undefined;
+      const id = await startBroadcast(api, { text, audience, photo });
+      return back(c, "/broadcasts", `#${id} yuborilmoqda`);
+    },
+  );
+
+  app.post("/broadcasts/:id{[0-9]+}/cancel", async (c) => {
+    const ok = await cancelBroadcast(Number(c.req.param("id")));
+    return back(c, "/broadcasts", ok ? "Yuborish to'xtatildi" : "Bu xabar allaqachon tugagan", ok ? "ok" : "err");
   });
 
   // ── Zakazlar ──

@@ -163,6 +163,12 @@ groupHandlers.on("chat_member", async (ctx) => {
 
 groupHandlers.on("my_chat_member", async (ctx) => {
   const upd = ctx.myChatMember;
+  // Shaxsiy chat: foydalanuvchi botni blokladi / blokdan chiqardi — ommaviy xabarlar uchun belgilab qo'yamiz
+  if (upd.chat.type === "private") {
+    const blocked = upd.new_chat_member.status === "kicked";
+    await prisma.user.updateMany({ where: { id: BigInt(upd.chat.id) }, data: { botBlocked: blocked } });
+    return;
+  }
   const chatId = BigInt(upd.chat.id);
   const ok = upd.new_chat_member.status === "administrator";
   const title = ("title" in upd.chat && upd.chat.title) || String(chatId);

@@ -11,6 +11,7 @@ describe.skipIf(!DB)("web panel", () => {
   let prisma: any;
   let cookie = "";
   const banned: number[] = [];
+  const sent: Array<{ chat: number; kind: string; text?: string; photo?: unknown }> = [];
   const ORIGIN = "http://localhost";
 
   const get = (path: string) => app.request(`${ORIGIN}${path}`, { headers: { cookie } });
@@ -27,10 +28,25 @@ describe.skipIf(!DB)("web panel", () => {
     process.env.PANEL_PASSWORD = "test-parol-123";
     ({ prisma } = await import("../src/db.ts"));
     const { createPanel } = await import("../src/panel/server.ts");
-    const api = { banChatMember: async (_c: number, u: number) => void banned.push(u), unbanChatMember: async () => true };
+    const { GrammyError } = await import("grammy");
+    const blockedErr = () => new GrammyError("x", { ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }, "sendMessage", {});
+    const api = {
+      banChatMember: async (_c: number, u: number) => void banned.push(u),
+      unbanChatMember: async () => true,
+      sendMessage: async (chat: number, text: string) => {
+        if (chat === 503) throw blockedErr();
+        sent.push({ chat, kind: "text", text });
+        return { message_id: 1 };
+      },
+      sendPhoto: async (chat: number, photo: unknown, o: { caption?: string } = {}) => {
+        if (chat === 503) throw blockedErr();
+        sent.push({ chat, kind: "photo", text: o.caption, photo });
+        return { message_id: 1, photo: [{ file_id: "small" }, { file_id: "FILE_ID_BIG" }] };
+      },
+    };
     app = createPanel({ api: api as any, botUsername: "test_bot" });
 
-    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users, channel_members, channel_events RESTART IDENTITY CASCADE`);
+    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users, channel_members, channel_events, broadcasts RESTART IDENTITY CASCADE`);
     await prisma.$executeRawUnsafe(`DELETE FROM categories WHERE slug NOT IN ('smartfon','noutbuk','aksessuar','gadjet')`);
     await prisma.user.create({ data: { id: 501n, fullName: "Ali Valiyev", username: "alivali", phone: "+998901112233", lang: "uz", source: "ig" } });
     await prisma.user.create({ data: { id: 502n, fullName: "Sotuvchi", username: "seller" } });
@@ -179,5 +195,66 @@ describe.skipIf(!DB)("web panel", () => {
     expect(await (await get("/members?q=yoqodam")).text()).toContain("Hali hodisa yo'q");
     expect(await (await get("/members?ch=-100500&tab=active")).text()).toContain("Ali Valiyev");
     expect(await (await get("/clients/501")).text()).toContain("kanalda");
+  });
+
+  it("ommaviy xabar: matn, rasm, bloklaganlar va bloklanganlar", async () => {
+    await prisma.user.create({ data: { id: 503n, fullName: "Bloklagan", lang: "uz" } });
+    await prisma.user.create({ data: { id: 504n, fullName: "Banlangan", isBanned: true } });
+    const wait = async (id: number) => {
+      for (let i = 0; i < 100; i++) {
+        const b = await prisma.broadcast.findUnique({ where: { id } });
+        if (b.status !== "sending") return b;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      throw new Error("broadcast tugamadi");
+    };
+    const multipart = (fields: Record<string, string | Blob>) => {
+      const fd = new FormData();
+      for (const [k, v] of Object.entries(fields)) v instanceof Blob ? fd.append(k, v, "aksiya.jpg") : fd.append(k, v);
+      return app.request(`${ORIGIN}/broadcasts`, { method: "POST", headers: { cookie, origin: ORIGIN }, body: fd });
+    };
+
+    const pageHtml = await (await get("/broadcasts")).text();
+    expect(pageHtml).toContain("Yangi xabar");
+    expect(pageHtml).toContain("Hali xabar yuborilmagan");
+
+    // bo'sh xabar va noto'g'ri fayl rad etiladi
+    expect((await multipart({ text: "", audience: "all" })).headers.get("location")).toContain("err=");
+    expect((await multipart({ text: "x", audience: "all", photo: new Blob(["abc"], { type: "text/plain" }) })).headers.get("location")).toContain("err=");
+    expect((await multipart({ text: "y".repeat(1100), audience: "all", photo: new Blob(["\xff\xd8"], { type: "image/jpeg" }) })).headers.get("location")).toContain("err=");
+    expect(await prisma.broadcast.count()).toBe(0);
+
+    // matn — barcha foydalanuvchilarga (banlangan 504 dan tashqari)
+    const r1 = await multipart({ text: "🔥 −15% chegirma", audience: "all" });
+    expect(r1.status).toBe(303);
+    const b1 = await wait((await prisma.broadcast.findFirst({ orderBy: { id: "desc" } })).id);
+    expect(b1.status).toBe("done");
+    expect(b1.total).toBe(3);
+    expect(b1.sent).toBe(2);
+    expect(b1.blocked).toBe(1);
+    expect(sent.map((x) => x.chat).sort()).toEqual([501, 502]);
+    expect((await prisma.user.findUnique({ where: { id: 503n } })).botBlocked).toBe(true);
+
+    // rasm bilan — faqat mijozlarga (raqam ulashgan: 501); 503 endi o'tkazib yuboriladi
+    sent.length = 0;
+    await multipart({ text: "Yangi iPhone keldi", audience: "clients", photo: new Blob(["\xff\xd8\xff"], { type: "image/jpeg" }) });
+    const b2 = await wait((await prisma.broadcast.findFirst({ orderBy: { id: "desc" } })).id);
+    expect(b2.status).toBe("done");
+    expect(b2.sent).toBe(1);
+    expect(b2.photoFileId).toBe("FILE_ID_BIG");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ chat: 501, kind: "photo", text: "Yangi iPhone keldi" });
+
+    const hist = await (await get("/broadcasts")).text();
+    expect(hist).toContain("Yangi iPhone keldi");
+    expect(hist).toContain("Yuborildi");
+
+    // boshqa saytdan yuborib bo'lmaydi
+    const evil = await app.request(`${ORIGIN}/broadcasts`, {
+      method: "POST",
+      headers: { cookie, origin: "https://evil.example", "content-type": "application/x-www-form-urlencoded" },
+      body: "text=spam&audience=all",
+    });
+    expect(evil.status).toBe(403);
   });
 });
