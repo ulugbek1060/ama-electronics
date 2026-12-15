@@ -248,9 +248,10 @@ model NasiyaOrder {
   product          String
   phone            String
   amount           BigInt // tovar narxi, so'm
+  downPayment      BigInt   @default(0) @map("down_payment") // boshlang'ich to'lov (0 — yo'q)
   months           Int
   percent          Float
-  total            BigInt // ustama bilan jami
+  total            BigInt // mijoz jami to'laydi: boshlang'ich + (qoldiq + ustama)
   monthly          BigInt // oylik to'lov
   status           String   @default("new") // new | cancelled | failed
   channelChatId    BigInt?  @map("channel_chat_id")

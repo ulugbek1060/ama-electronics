@@ -34,20 +34,19 @@ import {
   calcNasiya,
   clearNasiyaChannel,
   CONDITION_MAX,
-  EXAMPLE_NAME_MAX,
-  EXAMPLES_MAX,
   fmtPercent,
   fmtSum,
   listConditions,
-  listExamples,
   listPlans,
+  MIN_DOWN_MAX,
+  minDownFor,
   MONTHS_MAX,
   nasiyaAvailability,
   nasiyaConfig,
   PERCENT_MAX,
-  saveExamples,
   setNasiyaEnabled,
   setNasiyaLimits,
+  setNasiyaMinDown,
 } from "../services/nasiya.ts";
 import { startOfTashkentDay } from "../services/orders.ts";
 import { setBanned } from "../services/users.ts";
@@ -610,7 +609,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
                   `Nasiya arizalari (${u.nasiyaOrders.length})`,
                   html`${u.nasiyaOrders.map(
                     (o) => html`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><b>#${o.id} · ${o.product}</b>${nasiyaStatus(o.status)}</div>
-                      <div class="small muted">${fmtSum(o.amount)} so'm · ${o.months} oy · oyiga ${fmtSum(o.monthly)} · ${fmtDate(o.createdAt)}</div></div>`,
+                      <div class="small muted">${fmtSum(o.amount)} so'm${o.downPayment > 0n ? ` · boshlang'ich ${fmtSum(o.downPayment)}` : ""} · ${o.months} oy · oyiga ${fmtSum(o.monthly)} · ${fmtDate(o.createdAt)}</div></div>`,
                   )}`,
                 )
               : ""}
@@ -990,13 +989,12 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     ]);
 
   app.get("/nasiya", async (c) => {
-    const [cfg, avail, conditions, plans, count, examples] = await Promise.all([
+    const [cfg, avail, conditions, plans, count] = await Promise.all([
       nasiyaConfig(),
       nasiyaAvailability(),
       listConditions(),
       listPlans(true),
       prisma.nasiyaOrder.count(),
-      listExamples(),
     ]);
     const activePlans = plans.filter((p) => p.isActive);
     const ch = cfg.channel;
@@ -1047,10 +1045,16 @@ export function createPanel({ api, botUsername }: Deps): Hono {
           )}
           ${panel(
             "trending",
-            "Summa chegarasi",
+            "Summa va boshlang'ich to'lov",
             html`<form method="post" action="/nasiya/limits" class="form">
               <label>Eng kam narx, so'm (0 — chegara yo'q) <input name="min" inputmode="numeric" value="${cfg.minAmount ? fmtSum(cfg.minAmount) : "0"}"></label>
               <label>Eng ko'p narx, so'm (0 — chegara yo'q) <input name="max" inputmode="numeric" value="${cfg.maxAmount ? fmtSum(cfg.maxAmount) : "0"}"></label>
+              <div><button class="primary">${icon("checkCircle")}Saqlash</button></div>
+            </form>
+            <form method="post" action="/nasiya/down" class="form" style="margin-top:14px">
+              <label>Eng kam boshlang'ich to'lov, narxdan % (0 — boshlang'ich to'lovsiz ham mumkin)
+                <input name="percent" inputmode="decimal" value="${fmtPercent(cfg.minDownPercent)}"></label>
+              <div class="small muted">Mijoz boshlang'ich to'lovni o'zi yozadi yoki «Boshlang'ich to'lovsiz» ni tanlaydi. Ustama faqat nasiyaga qolgan summaga qo'shiladi.</div>
               <div><button class="primary">${icon("checkCircle")}Saqlash</button></div>
             </form>`,
           )}
@@ -1061,7 +1065,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
           "calendar",
           "Muddatlar va foizlar",
           html`<div class="note">${icon("info")}<span>Har bir muddat uchun ustama foiz tovar narxiga bir marta qo'shiladi:
-            <b>jami = narx + narx × foiz / 100</b>, <b>oylik to'lov = jami / oylar soni</b>. Misol ustunida ${fmtSum(EXAMPLE)} so'mlik tovar hisoblangan.</span></div>
+            <b>ustama = (narx − boshlang'ich to'lov) × foiz / 100</b>, <b>oylik to'lov = (narx − boshlang'ich + ustama) / oylar soni</b>. Misol ustunida ${fmtSum(EXAMPLE)} so'mlik tovar boshlang'ich to'lovsiz hisoblangan.</span></div>
           <div class="scroll"><table>
             <tr><th>Muddat</th><th>Foiz</th><th>Misol: jami / oylik</th><th>Holat</th><th></th></tr>
             ${plans.map((p) => {
@@ -1087,35 +1091,6 @@ export function createPanel({ api, botUsername }: Deps): Hono {
             <input name="percent" inputmode="decimal" placeholder="Foiz, masalan 20" required style="width:170px">
             <button class="primary">${icon("plus")}Muddat qo'shish</button>
           </form>`,
-        )}
-
-        <div style="height:14px"></div>
-        ${panel(
-          "package",
-          "Namuna tovarlar (taxminiy hisob)",
-          html`<p class="small muted">Shartlardan keyin mijozga shu tovarlar faol muddatlar bo'yicha oylik to'lovi bilan ko'rsatiladi (ko'pi bilan ${EXAMPLES_MAX} ta, tavsiya — 2 ta). Hammasini o'chirsangiz, namuna ko'rsatilmaydi. Mijoz o'z narxini «🧮 Kalkulyator»da hisoblaydi.</p>
-          ${examples.map(
-            (x, i) => html`<div class="row" style="flex-wrap:nowrap;align-items:center;margin:8px 0">
-              <b style="min-width:24px">${i + 1}.</b>
-              <form method="post" action="/nasiya/examples/${i}" class="row" style="flex:1;flex-wrap:nowrap;gap:6px">
-                <input name="name" value="${x.name}" maxlength="${EXAMPLE_NAME_MAX}" required style="flex:1;min-width:120px">
-                <input name="price" value="${fmtSum(x.price)}" inputmode="numeric" required style="width:150px"> so'm
-                <button title="Saqlash">${icon("checkCircle")}Saqlash</button>
-              </form>
-              <form method="post" action="/nasiya/examples/${i}/delete" class="inline"><button class="danger icon-only" title="O'chirish" aria-label="O'chirish" onclick="return confirm('Namuna o\\'chirilsinmi?')">${icon("trash")}</button></form>
-            </div>
-            ${activePlans.length
-              ? html`<div class="small muted" style="margin:0 0 8px 30px">${activePlans.map((p, k) => html`${k ? " · " : ""}${p.months} oy — <b>${fmtSum(calcNasiya(x.price, p.percent, p.months).monthly)}</b>`)} so'm/oy</div>`
-              : ""}`,
-          )}
-          ${examples.length ? "" : html`<div class="empty">Namuna yo'q</div>`}
-          ${examples.length < EXAMPLES_MAX
-            ? html`<form method="post" action="/nasiya/examples" class="row" style="margin-top:12px">
-                <input name="name" maxlength="${EXAMPLE_NAME_MAX}" placeholder="Tovar, masalan iPhone 15 128GB" required style="flex:1;min-width:200px">
-                <input name="price" inputmode="numeric" placeholder="Narx, masalan 10 000 000" required style="width:190px">
-                <button class="primary">${icon("plus")}Namuna qo'shish</button>
-              </form>`
-            : ""}`,
         )}
 
         <div style="height:14px"></div>
@@ -1165,6 +1140,14 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     return back(c, "/nasiya", "Summa chegarasi saqlandi");
   });
 
+  app.post("/nasiya/down", async (c) => {
+    const s = str((await c.req.parseBody()).percent).replace(",", ".") || "0";
+    const n = /^\d+(\.\d{1,2})?$/.test(s) ? Number(s) : NaN;
+    if (!(n >= 0 && n <= MIN_DOWN_MAX)) return back(c, "/nasiya", `Foiz 0 dan ${MIN_DOWN_MAX} gacha son bo'lsin`, "err");
+    await setNasiyaMinDown(n);
+    return back(c, "/nasiya", n ? `Eng kam boshlang'ich to'lov: ${fmtPercent(n)}%` : "Boshlang'ich to'lov majburiy emas");
+  });
+
   app.post("/nasiya/channel/unlink", async (c) => {
     await clearNasiyaChannel();
     return back(c, "/nasiya", "Nasiya kanali uzildi");
@@ -1203,44 +1186,6 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     if (!p) return back(c, "/nasiya", "Topilmadi", "err");
     await prisma.nasiyaPlan.delete({ where: { id: p.id } });
     return back(c, "/nasiya", `${p.months} oylik muddat o'chirib tashlandi`);
-  });
-
-  // Namuna tovarlar
-  const exampleFields = (body: Record<string, unknown>) => {
-    const name = str(body.name).replace(/\s+/g, " ");
-    const price = sumField(body.price);
-    if (!name || name.length > EXAMPLE_NAME_MAX) return { err: `Tovar nomi 1–${EXAMPLE_NAME_MAX} belgi bo'lsin` };
-    if (!price) return { err: "Narxni so'mda, raqamlarda yozing (masalan 10 000 000)" };
-    return { ex: { name, price } };
-  };
-
-  app.post("/nasiya/examples", async (c) => {
-    const r = exampleFields(await c.req.parseBody());
-    if (!r.ex) return back(c, "/nasiya", r.err!, "err");
-    const list = await listExamples();
-    if (list.length >= EXAMPLES_MAX) return back(c, "/nasiya", `Ko'pi bilan ${EXAMPLES_MAX} ta namuna`, "err");
-    await saveExamples([...list, r.ex]);
-    return back(c, "/nasiya", "Namuna qo'shildi");
-  });
-
-  app.post("/nasiya/examples/:i{[0-9]+}", async (c) => {
-    const i = Number(c.req.param("i"));
-    const list = await listExamples();
-    if (!list[i]) return back(c, "/nasiya", "Topilmadi", "err");
-    const r = exampleFields(await c.req.parseBody());
-    if (!r.ex) return back(c, "/nasiya", r.err!, "err");
-    list[i] = r.ex;
-    await saveExamples(list);
-    return back(c, "/nasiya", "Namuna saqlandi");
-  });
-
-  app.post("/nasiya/examples/:i{[0-9]+}/delete", async (c) => {
-    const i = Number(c.req.param("i"));
-    const list = await listExamples();
-    if (!list[i]) return back(c, "/nasiya", "Topilmadi", "err");
-    list.splice(i, 1);
-    await saveExamples(list);
-    return back(c, "/nasiya", "Namuna o'chirildi");
   });
 
   // Shartlar
@@ -1303,19 +1248,20 @@ export function createPanel({ api, botUsername }: Deps): Hono {
           <button>${icon("search")}Ko'rsatish</button>
         </form>
         <div class="scroll"><table>
-          <tr><th>#</th><th>Mijoz</th><th>Tovar</th><th class="num">Narxi</th><th>Muddat</th><th class="num">Oylik</th><th class="num">Jami</th><th>Holat</th><th>Sana</th></tr>
+          <tr><th>#</th><th>Mijoz</th><th>Tovar</th><th class="num">Narxi</th><th class="num">Boshlang'ich</th><th>Muddat</th><th class="num">Oylik</th><th class="num">Jami</th><th>Holat</th><th>Sana</th></tr>
           ${orders.map(
             (o) => html`<tr><td class="muted">${o.id}</td>
               <td>${person(o.user.fullName, o.userId, o.phone, `/clients/${String(o.userId)}`)}</td>
               <td>${o.product}</td>
               <td class="num">${fmtSum(o.amount)}</td>
+              <td class="num">${o.downPayment > 0n ? fmtSum(o.downPayment) : html`<span class="muted">—</span>`}</td>
               <td>${o.months} oy · ${fmtPercent(o.percent)}%</td>
               <td class="num"><b>${fmtSum(o.monthly)}</b></td>
               <td class="num">${fmtSum(o.total)}</td>
               <td>${nasiyaStatus(o.status)}</td>
               <td class="small muted" title="${ago(o.createdAt)}">${fmtDate(o.createdAt)}</td></tr>`,
           )}
-          ${orders.length ? "" : html`<tr><td colspan="9" class="empty">Ariza yo'q</td></tr>`}
+          ${orders.length ? "" : html`<tr><td colspan="10" class="empty">Ariza yo'q</td></tr>`}
         </table></div>
         ${pager(c, pageNo, total)}`,
       ),

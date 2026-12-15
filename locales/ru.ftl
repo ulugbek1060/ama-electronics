@@ -136,8 +136,6 @@ nasiya-terms-footer =
     Если вы согласны с условиями, нажмите «✅ Согласен».
 btn-nasiya-agree = ✅ Согласен, продолжить
 nasiya-terms-subtitle = 📋 <b>Условия:</b>
-nasiya-examples-title = 📊 <b>Примерный расчёт:</b>
-nasiya-example-item = 📦 <b>{ $name }</b> — { $price } сум
 nasiya-intro-footer =
     🧮 Посчитайте для своего товара в «Калькуляторе».
     Чтобы оставить заявку, нажмите «📝 Оставить заявку».
@@ -148,15 +146,34 @@ nasiya-calc-ask =
 
     💰 Напишите цену товара в сумах — я посчитаю ежемесячный платёж по каждому сроку.
     Например: 5 000 000 или 5 млн
-nasiya-calc-title = 🧮 <b>Калькулятор</b> · цена <b>{ $amount } сум</b>
+nasiya-calc-title = 🧮 <b>Калькулятор</b>
 nasiya-calc-pick = 📅 Выберите срок, чтобы увидеть график платежей 👇
 nasiya-calc-plan =
     🗓 <b>График платежей на { $months } мес.</b>
     📈 Наценка: { $percent }% — { $markup } сум
-    💵 Итого: <b>{ $total } сум</b>
+    🧮 Итого: <b>{ $total } сум</b>
 nasiya-calc-row = { $n }-й мес. — { $sum } сум
 nasiya-calc-note = ℹ️ Расчёт примерный. Точные условия подтвердит продавец.
 btn-nasiya-calc-apply = 📝 Оформить заявку по этому расчёту
+nasiya-line-product = 📦 Товар: <b>{ $product }</b>
+nasiya-line-amount = 💰 Цена: <b>{ $amount } сум</b>
+nasiya-line-down = 💵 Первоначальный взнос: <b>{ $down }</b>
+nasiya-line-rest = 🧾 В рассрочку: <b>{ $rest } сум</b>
+nasiya-down-sum = { $sum } сум
+nasiya-down-none = нет
+nasiya-ask-down =
+    💵 Будет первоначальный взнос?
+    Напишите сумму в сумах (например: 1 000 000) или нажмите «➡️ Без первоначального взноса».
+nasiya-ask-down-min =
+    💵 Первоначальный взнос — не меньше <b>{ $min } сум</b> ({ $percent }%).
+    Напишите сумму в сумах или нажмите кнопку ниже.
+btn-nasiya-no-down = ➡️ Без первоначального взноса
+btn-nasiya-min-down = 💵 { $min } сум (минимум)
+btn-nasiya-change-down = 💵 Изменить первоначальный взнос
+nasiya-down-invalid = ⚠️ Напишите сумму цифрами, например: 1 000 000. Без взноса — 0.
+nasiya-down-min = ⚠️ Первоначальный взнос должен быть не меньше { $min } сум.
+nasiya-down-max = ⚠️ Первоначальный взнос должен быть меньше цены товара ({ $amount } сум).
+nasiya-min-down-note = 💵 Первоначальный взнос — не меньше { $percent }% от цены.
 nasiya-ask-product =
     💳 <b>Рассрочка</b>
 
@@ -171,8 +188,7 @@ nasiya-amount-invalid = ⚠️ Напишите цену цифрами, нап�
 nasiya-amount-min = ⚠️ Рассрочка — от { $min } сум. Напишите другую сумму.
 nasiya-amount-max = ⚠️ Максимальная сумма рассрочки — { $max } сум. Напишите другую сумму.
 nasiya-choose-term =
-    📦 Товар: <b>{ $product }</b>
-    💰 Цена: <b>{ $amount } сум</b>
+    { $head }
 
     📅 На сколько месяцев? Выберите срок:
 
@@ -185,9 +201,11 @@ nasiya-summary =
 
     📦 Товар: <b>{ $product }</b>
     💰 Цена: { $amount } сум
+    💵 Первоначальный взнос: { $down }
+    🧾 В рассрочку: { $rest } сум
     📅 Срок: { $months } мес.
     📈 Наценка: { $percent }% — { $markup } сум
-    💵 Итого: <b>{ $total } сум</b>
+    🧮 Итого: <b>{ $total } сум</b>
     🗓 Ежемесячно: <b>{ $monthly } сум</b> × { $months } мес.
     📞 Телефон: { $phone }
 
@@ -206,6 +224,7 @@ nasiya-channel-order =
 
     📦 <b>{ $product }</b>
     💰 Цена: { $amount } сум
+    💵 Первоначальный взнос: { $down }
     📅 Срок: { $months } мес. (наценка { $percent }%)
     💵 Итого: { $total } сум
     🗓 Ежемесячно: { $monthly } сум

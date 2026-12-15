@@ -23,7 +23,7 @@ const K = {
   title: "nasiya_channel_title",
   link: "nasiya_channel_link",
   admin: "nasiya_channel_admin",
-  examples: "nasiya_examples",
+  minDown: "nasiya_min_down_percent",
 } as const;
 
 /** Mijoz kiritadigan summaning texnik chegarasi (admin chegarasi bo'lmasa ham). */
@@ -32,11 +32,18 @@ export const MONTHS_MAX = 60;
 export const PERCENT_MAX = 500;
 export const CONDITION_MAX = 1000;
 export const PRODUCT_MAX = 200;
-export const EXAMPLES_MAX = 5;
-export const EXAMPLE_NAME_MAX = 60;
+/** Admin belgilaydigan eng kam boshlang'ich to'lov foizi chegarasi. */
+export const MIN_DOWN_MAX = 90;
 
 export type NasiyaChannel = { chatId: bigint; title: string; link: string; botIsAdmin: boolean };
-export type NasiyaConfig = { enabled: boolean; minAmount: number; maxAmount: number; channel: NasiyaChannel | null };
+export type NasiyaConfig = {
+  enabled: boolean;
+  minAmount: number;
+  maxAmount: number;
+  /** Eng kam boshlang'ich to'lov, narxdan % (0 — boshlang'ich to'lovsiz ham mumkin). */
+  minDownPercent: number;
+  channel: NasiyaChannel | null;
+};
 
 const int = (v: string) => {
   const n = Number.parseInt(v, 10);
@@ -44,17 +51,34 @@ const int = (v: string) => {
 };
 
 export async function nasiyaConfig(): Promise<NasiyaConfig> {
-  const [enabled, min, max, chatId, title, link, admin] = await Promise.all(
-    [K.enabled, K.min, K.max, K.chatId, K.title, K.link, K.admin].map((k) => getRawSetting(k)),
+  const [enabled, min, max, chatId, title, link, admin, minDown] = await Promise.all(
+    [K.enabled, K.min, K.max, K.chatId, K.title, K.link, K.admin, K.minDown].map((k) => getRawSetting(k)),
   );
+  const downPct = Number(minDown);
   const channel = /^-?\d+$/.test(chatId ?? "")
     ? { chatId: BigInt(chatId!), title: title || chatId!, link: link ?? "", botIsAdmin: admin !== "0" }
     : null;
-  return { enabled: enabled === "1", minAmount: int(min!), maxAmount: int(max!), channel };
+  return {
+    enabled: enabled === "1",
+    minAmount: int(min!),
+    maxAmount: int(max!),
+    minDownPercent: Number.isFinite(downPct) && downPct > 0 && downPct <= MIN_DOWN_MAX ? downPct : 0,
+    channel,
+  };
 }
 
 export async function setNasiyaEnabled(on: boolean): Promise<void> {
   await setRawSettings({ [K.enabled]: on ? "1" : "0" });
+}
+
+/** 0 — boshlang'ich to'lov majburiy emas. */
+export async function setNasiyaMinDown(percent: number): Promise<void> {
+  await setRawSettings({ [K.minDown]: String(percent) });
+}
+
+/** Narx uchun eng kam boshlang'ich to'lov (so'm, yuqoriga yaxlitlanadi). */
+export function minDownFor(amount: number, percent: number): number {
+  return percent > 0 ? Math.ceil((amount * percent) / 100) : 0;
 }
 
 /** 0 — chegara yo'q. */
@@ -93,37 +117,6 @@ export async function activePlan(months: number): Promise<NasiyaPlan | null> {
   return p?.isActive ? p : null;
 }
 
-// ───────────── Namuna tovarlar (shartlardan keyin taxminiy hisob) ─────────────
-
-export type NasiyaExample = { name: string; price: number };
-
-/** Admin hali hech narsa kiritmagan bo'lsa ko'rsatiladigan namunalar (panelda o'zgartiriladi / o'chiriladi). */
-export const DEFAULT_EXAMPLES: NasiyaExample[] = [
-  { name: "Samsung Galaxy A55", price: 4_500_000 },
-  { name: "iPhone 15 128GB", price: 10_000_000 },
-];
-
-const validExample = (x: unknown): x is NasiyaExample =>
-  typeof x === "object" && x !== null &&
-  typeof (x as NasiyaExample).name === "string" && (x as NasiyaExample).name.trim().length > 0 &&
-  Number.isSafeInteger((x as NasiyaExample).price) && (x as NasiyaExample).price > 0;
-
-export async function listExamples(): Promise<NasiyaExample[]> {
-  const raw = await getRawSetting(K.examples);
-  if (!raw) return DEFAULT_EXAMPLES;
-  try {
-    const v: unknown = JSON.parse(raw);
-    return Array.isArray(v) ? v.filter(validExample).slice(0, EXAMPLES_MAX) : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Bo'sh ro'yxat ham saqlanadi — namunalar ko'rsatilmaydi. */
-export async function saveExamples(list: NasiyaExample[]): Promise<void> {
-  await setRawSettings({ [K.examples]: JSON.stringify(list.slice(0, EXAMPLES_MAX)) });
-}
-
 export type Availability = "ok" | "disabled" | "no_plans" | "no_channel";
 
 /** Mijozga nasiya ko'rsatsa bo'ladimi: yoqilgan, kamida bitta muddat va ishlaydigan kanal bor. */
@@ -137,27 +130,38 @@ export async function nasiyaAvailability(): Promise<Availability> {
 
 // ───────────── Hisob-kitob ─────────────
 
-export type Calc = { markup: number; total: number; monthly: number };
+export type Calc = {
+  /** nasiyaga qoladigan summa: narx − boshlang'ich to'lov */
+  financed: number;
+  markup: number;
+  /** oylab to'lanadigan summa: qoldiq + ustama */
+  credit: number;
+  /** mijoz jami to'laydi: boshlang'ich + oylab to'lanadigan */
+  total: number;
+  monthly: number;
+};
 
 /**
- * Ustama — tovar narxiga bir martalik foiz (muddat uchun belgilangan).
- * Jami = narx + narx × foiz / 100 (so'mgacha yaxlitlanadi); oylik = jami / oy (yuqoriga yaxlitlanadi).
+ * Ustama — nasiyaga qolgan summaga (narx − boshlang'ich to'lov) bir martalik foiz.
+ * Oylab = qoldiq + qoldiq × foiz / 100 (so'mgacha yaxlitlanadi); oylik = oylab / oy (yuqoriga yaxlitlanadi);
+ * jami = boshlang'ich + oylab.
  */
-export function calcNasiya(amount: number, percent: number, months: number): Calc {
-  const markup = Math.round((amount * percent) / 100);
-  const total = amount + markup;
-  return { markup, total, monthly: Math.ceil(total / Math.max(1, months)) };
+export function calcNasiya(amount: number, percent: number, months: number, down = 0): Calc {
+  const financed = Math.max(0, amount - down);
+  const markup = Math.round((financed * percent) / 100);
+  const credit = financed + markup;
+  return { financed, markup, credit, total: down + credit, monthly: Math.ceil(credit / Math.max(1, months)) };
 }
 
 /**
- * Oyma-oy to'lov jadvali, yig'indisi aniq jamiga teng: birinchi oylar `monthly` (yuqoriga yaxlitlangan),
+ * Oyma-oy to'lov jadvali, yig'indisi aniq oylab to'lanadigan summaga teng: birinchi oylar `monthly` (yuqoriga yaxlitlangan),
  * qolganlari 1 so'm kam. Masalan 1 000 000 / 3 → 333 334, 333 333, 333 333.
  */
-export function nasiyaSchedule(amount: number, percent: number, months: number): number[] {
-  const { total } = calcNasiya(amount, percent, months);
+export function nasiyaSchedule(amount: number, percent: number, months: number, down = 0): number[] {
+  const { credit } = calcNasiya(amount, percent, months, down);
   const n = Math.max(1, months);
-  const base = Math.floor(total / n);
-  const extra = total - base * n;
+  const base = Math.floor(credit / n);
+  const extra = credit - base * n;
   return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0));
 }
 
@@ -212,6 +216,9 @@ export function nasiyaChannelText(o: NasiyaOrder, client: Client, footer?: strin
     id: o.id,
     product: escapeHtml(o.product),
     amount: fmtSum(o.amount),
+    down: o.downPayment > 0n
+      ? t(config.GROUP_LOCALE, "nasiya-down-sum", { sum: fmtSum(o.downPayment) })
+      : t(config.GROUP_LOCALE, "nasiya-down-none"),
     months: String(o.months),
     percent: fmtPercent(o.percent),
     total: fmtSum(o.total),

@@ -10,11 +10,26 @@ beforeAll(async () => {
 
 describe("nasiya hisob-kitobi", () => {
   it("ustama, jami va oylik to'lov", () => {
-    expect(n.calcNasiya(5_000_000, 20, 6)).toEqual({ markup: 1_000_000, total: 6_000_000, monthly: 1_000_000 });
+    expect(n.calcNasiya(5_000_000, 20, 6)).toMatchObject({ markup: 1_000_000, total: 6_000_000, monthly: 1_000_000 });
     // oylik yuqoriga yaxlitlanadi — jami to'lov hech qachon kam chiqmaydi
-    expect(n.calcNasiya(5_000_000, 10, 3)).toEqual({ markup: 500_000, total: 5_500_000, monthly: 1_833_334 });
-    expect(n.calcNasiya(1_000_000, 12.5, 4)).toEqual({ markup: 125_000, total: 1_125_000, monthly: 281_250 });
-    expect(n.calcNasiya(999_999, 0, 12)).toEqual({ markup: 0, total: 999_999, monthly: 83_334 });
+    expect(n.calcNasiya(5_000_000, 10, 3)).toMatchObject({ markup: 500_000, total: 5_500_000, monthly: 1_833_334 });
+    expect(n.calcNasiya(1_000_000, 12.5, 4)).toMatchObject({ markup: 125_000, total: 1_125_000, monthly: 281_250 });
+    expect(n.calcNasiya(999_999, 0, 12)).toMatchObject({ markup: 0, total: 999_999, monthly: 83_334 });
+  });
+
+  it("boshlang'ich to'lov: ustama faqat qoldiqqa, jami = boshlang'ich + oylab", () => {
+    expect(n.calcNasiya(10_000_000, 10, 3, 2_000_000)).toEqual({
+      financed: 8_000_000,
+      markup: 800_000,
+      credit: 8_800_000,
+      total: 10_800_000,
+      monthly: 2_933_334,
+    });
+    expect(n.calcNasiya(5_000_000, 20, 6, 0)).toEqual({ financed: 5_000_000, markup: 1_000_000, credit: 6_000_000, total: 6_000_000, monthly: 1_000_000 });
+    expect(n.nasiyaSchedule(1_000_000, 10, 3, 300_000)).toEqual([256_667, 256_667, 256_666]);
+    expect(n.minDownFor(1_000_000, 0)).toBe(0);
+    expect(n.minDownFor(1_000_001, 30)).toBe(300_001); // yuqoriga yaxlitlanadi
+    expect(n.minDownFor(2_000_000, 12.5)).toBe(250_000);
   });
 
   it("oyma-oy jadval: yig'indisi jamiga teng, birinchi oylar = oylik to'lov", () => {
@@ -23,7 +38,7 @@ describe("nasiya hisob-kitobi", () => {
     for (const [a, p, m] of [[999_999, 7.5, 7], [12_345_678, 33.33, 60], [10, 0, 4]] as const) {
       const s = n.nasiyaSchedule(a, p, m);
       expect(s).toHaveLength(m);
-      expect(s.reduce((x, y) => x + y, 0)).toBe(n.calcNasiya(a, p, m).total);
+      expect(s.reduce((x, y) => x + y, 0)).toBe(n.calcNasiya(a, p, m).credit);
       expect(s[0]).toBe(n.calcNasiya(a, p, m).monthly);
     }
   });

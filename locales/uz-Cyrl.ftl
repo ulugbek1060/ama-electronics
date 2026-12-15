@@ -136,8 +136,6 @@ nasiya-terms-footer =
     Шартларга рози бўлсангиз, «✅ Розиман» тугмасини босинг.
 btn-nasiya-agree = ✅ Розиман, давом этиш
 nasiya-terms-subtitle = 📋 <b>Шартлар:</b>
-nasiya-examples-title = 📊 <b>Тахминий ҳисоб-китоб (мисол):</b>
-nasiya-example-item = 📦 <b>{ $name }</b> — { $price } сўм
 nasiya-intro-footer =
     🧮 Ўз товарингиз учун «Калькулятор»да ҳисоблаб кўринг.
     Ариза бериш учун «📝 Ариза бериш» тугмасини босинг.
@@ -148,7 +146,7 @@ nasiya-calc-ask =
 
     💰 Товар нархини сўмда ёзинг — ҳар бир муддат бўйича ойлик тўловни ҳисоблаб бераман.
     Масалан: 5 000 000 ёки 5 млн
-nasiya-calc-title = 🧮 <b>Калькулятор</b> · нархи <b>{ $amount } сўм</b>
+nasiya-calc-title = 🧮 <b>Калькулятор</b>
 nasiya-calc-pick = 📅 Тўлов жадвалини кўриш учун муддатни танланг 👇
 nasiya-calc-plan =
     🗓 <b>{ $months } ойлик тўлов жадвали</b>
@@ -157,6 +155,25 @@ nasiya-calc-plan =
 nasiya-calc-row = { $n }-ой — { $sum } сўм
 nasiya-calc-note = ℹ️ Ҳисоб тахминий. Аниқ шартларни сотувчи тасдиқлайди.
 btn-nasiya-calc-apply = 📝 Шу ҳисоб билан ариза бериш
+nasiya-line-product = 📦 Товар: <b>{ $product }</b>
+nasiya-line-amount = 💰 Нархи: <b>{ $amount } сўм</b>
+nasiya-line-down = 💵 Бошланғич тўлов: <b>{ $down }</b>
+nasiya-line-rest = 🧾 Насияга қолади: <b>{ $rest } сўм</b>
+nasiya-down-sum = { $sum } сўм
+nasiya-down-none = йўқ
+nasiya-ask-down =
+    💵 Бошланғич тўлов қиласизми?
+    Суммани сўмда ёзинг (масалан: 1 000 000) ёки «➡️ Бошланғич тўловсиз» тугмасини босинг.
+nasiya-ask-down-min =
+    💵 Бошланғич тўлов — камида <b>{ $min } сўм</b> ({ $percent }%).
+    Суммани сўмда ёзинг ёки пастдаги тугмани босинг.
+btn-nasiya-no-down = ➡️ Бошланғич тўловсиз
+btn-nasiya-min-down = 💵 { $min } сўм (энг кам)
+btn-nasiya-change-down = 💵 Бошланғич тўловни ўзгартириш
+nasiya-down-invalid = ⚠️ Суммани рақамларда ёзинг, масалан: 1 000 000. Бошланғич тўловсиз бўлса — 0.
+nasiya-down-min = ⚠️ Бошланғич тўлов камида { $min } сўм бўлиши керак.
+nasiya-down-max = ⚠️ Бошланғич тўлов товар нархидан ({ $amount } сўм) кам бўлиши керак.
+nasiya-min-down-note = 💵 Бошланғич тўлов — нархнинг камида { $percent }%.
 nasiya-ask-product =
     💳 <b>Насия</b>
 
@@ -171,8 +188,7 @@ nasiya-amount-invalid = ⚠️ Нархни рақамларда ёзинг, м�
 nasiya-amount-min = ⚠️ Насия { $min } сўмдан бошланади. Бошқа сумма ёзинг.
 nasiya-amount-max = ⚠️ Насиянинг энг кўп суммаси { $max } сўм. Бошқа сумма ёзинг.
 nasiya-choose-term =
-    📦 Товар: <b>{ $product }</b>
-    💰 Нархи: <b>{ $amount } сўм</b>
+    { $head }
 
     📅 Неча ойга олмоқчисиз? Муддатни танланг:
 
@@ -185,9 +201,11 @@ nasiya-summary =
 
     📦 Товар: <b>{ $product }</b>
     💰 Нархи: { $amount } сўм
+    💵 Бошланғич тўлов: { $down }
+    🧾 Насияга қолади: { $rest } сўм
     📅 Муддат: { $months } ой
     📈 Устама: { $percent }% — { $markup } сўм
-    💵 Жами тўлов: <b>{ $total } сўм</b>
+    🧮 Жами тўлов: <b>{ $total } сўм</b>
     🗓 Ойлик тўлов: <b>{ $monthly } сўм</b> × { $months } ой
     📞 Телефон: { $phone }
 
@@ -206,6 +224,7 @@ nasiya-channel-order =
 
     📦 <b>{ $product }</b>
     💰 Нархи: { $amount } сўм
+    💵 Бошланғич тўлов: { $down }
     📅 Муддат: { $months } ой (устама { $percent }%)
     💵 Жами: { $total } сўм
     🗓 Ойлик тўлов: { $monthly } сўм
