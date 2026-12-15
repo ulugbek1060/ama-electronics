@@ -8,6 +8,7 @@ const NAV: Array<[string, IconName, string]> = [
   ["/", "dashboard", "Bosh sahifa"],
   ["/clients", "users", "Mijozlar"],
   ["/orders", "package", "Zakazlar"],
+  ["/nasiya", "card", "Nasiya"],
   ["/members", "megaphone", "Kanal a'zolari"],
   ["/broadcasts", "send", "Xabar yuborish"],
   ["/categories", "folder", "Kategoriyalar"],

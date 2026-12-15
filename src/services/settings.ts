@@ -27,6 +27,23 @@ export async function getSetting(key: SettingKey): Promise<string> {
   return (await load()).get(key) ?? SETTING_DEFAULTS[key];
 }
 
+/** Boshqa modullarning o'z kalitlari (masalan nasiya_*): /admin dagi sozlamalar ro'yxatida chiqmaydi. */
+export async function getRawSetting(key: string, def = ""): Promise<string> {
+  return (await load()).get(key) ?? def;
+}
+
+export async function setRawSettings(values: Record<string, string>): Promise<void> {
+  await prisma.$transaction(
+    Object.entries(values).map(([key, value]) => prisma.setting.upsert({ where: { key }, create: { key, value }, update: { value } })),
+  );
+  cache = null;
+}
+
+export async function deleteRawSettings(keys: string[]): Promise<void> {
+  await prisma.setting.deleteMany({ where: { key: { in: keys } } });
+  cache = null;
+}
+
 export async function getNumberSetting(key: SettingKey): Promise<number> {
   const n = Number.parseInt(await getSetting(key), 10);
   return Number.isFinite(n) ? n : Number.parseInt(SETTING_DEFAULTS[key], 10);

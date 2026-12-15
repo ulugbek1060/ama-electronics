@@ -107,7 +107,7 @@ export function clientUrls(client: Person, phone: string): string[] {
  * Mijoz profiliga havola-tugma bilan yuboradi.
  * Mijozning maxfiylik sozlamasi tg://user havolasini taqiqlasa — keyingi havola sinab ko'riladi.
  */
-async function withClientButton<T>(urls: string[], label: string, send: (kb?: InlineKeyboard) => Promise<T>): Promise<T> {
+export async function withClientButton<T>(urls: string[], label: string, send: (kb?: InlineKeyboard) => Promise<T>): Promise<T> {
   for (const url of urls) {
     try {
       return await send(new InlineKeyboard().url(label, url));

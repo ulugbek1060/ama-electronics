@@ -44,6 +44,21 @@ Docker'siz, **PM2** bilan o'rnatish (VPS uchun bosqichma-bosqich): [DEPLOY.md](D
 Bot sotuvchilar uchun qo'shilish havolasini beradi (`/admin` → 📢 Kanallar da ham bor). Yopiq kanalda shu havola bilan
 kirganlar avtomatik qabul qilinadi, ban qilinganlar rad etiladi.
 
+## Nasiya (bo'lib to'lash)
+
+Mijoz «💳 Nasiya» ni bosadi → shartlarni o'qib «✅ Roziman» → tovar nomi → narxi (so'mda: `5 000 000`, `5 mln`)
+→ muddat (har bir muddat uchun oylik to'lov ko'rsatiladi) → hisob-kitob → «✅ Tasdiqlash» yoki «❌ Bekor qilish».
+Tasdiqlangan ariza **nasiya kanaliga** «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi.
+
+Hisob: **jami = narx + narx × foiz / 100**, **oylik = jami / oylar** (yuqoriga yaxlitlanadi). Ariza o'sha paytdagi foiz bilan saqlanadi.
+
+Sozlash — web panel → **💳 Nasiya**:
+1. Nasiya kanalini ulash: botni kanalga admin qiling → bot yuborgan ro'yxatdan «💳 Nasiya zakazlari» (yoki kanalda `/link`).
+2. Muddatlar: oylar soni va foiz (masalan 3 oy — 10%, 6 oy — 20%); foizni o'zgartirish, vaqtincha o'chirish.
+3. Shartlar: matn, tartibi (↑/↓) — mijozga 1, 2, 3... raqamlari bilan ko'rinadi.
+4. Ixtiyoriy: eng kam / eng ko'p narx.
+5. «Yoqish». Tugma mijozlarga faqat yoqilgan, kanal ulangan va kamida bitta faol muddat bo'lsa ko'rinadi.
+
 ## Admin panel — `/admin`
 
 | Bo'lim | Nima qiladi |
@@ -65,6 +80,7 @@ Brauzerda mijozlar, kategoriyalar va zakazlarni boshqarish uchun. `.env` da `PAN
 - **👥 Mijozlar** — qidiruv (ism, @username, telefon, ID), mijoz sahifasi va zakazlari, «Telegramda ochish», bloklash/blokdan chiqarish.
 - **🗂 Kategoriyalar** — qo'shish, 3 tilda nomini tahrirlash, tartibini o'zgartirish, yashirish, o'chirish (zakazi yo'q bo'lsa), Instagram havolasi.
 - **📦 Zakazlar** — holat va kategoriya bo'yicha filtr.
+- **💳 Nasiya** — yoqish/o'chirish, shartlar, muddat va foizlar, summa chegarasi, nasiya kanali; «Arizalar» bo'limi.
 
 Panel faqat shu kompyuter/serverning o'zidan ochiladi (`127.0.0.1`). Serverda internetdan ochish uchun uni nginx + HTTPS orqasiga qo'ying; parolni kuchli qiling.
 

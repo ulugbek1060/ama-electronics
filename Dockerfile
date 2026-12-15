@@ -10,6 +10,7 @@ RUN npm ci --include=dev
 COPY tsconfig.json ./
 COPY src ./src
 COPY locales ./locales
+COPY assets ./assets
 RUN npx tsc -p tsconfig.json
 
 # Ishga tushishda: migratsiyalar → boshlang'ich ma'lumotlar → bot

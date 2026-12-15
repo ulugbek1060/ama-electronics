@@ -1,0 +1,57 @@
+import { beforeAll, describe, expect, it } from "vitest";
+
+let n: typeof import("../src/services/nasiya.ts");
+
+beforeAll(async () => {
+  process.env.BOT_TOKEN ??= "123456:TEST_TOKEN_TEST_TOKEN_TEST";
+  process.env.DATABASE_URL ??= "postgres://u:p@localhost:5432/test";
+  n = await import("../src/services/nasiya.ts");
+});
+
+describe("nasiya hisob-kitobi", () => {
+  it("ustama, jami va oylik to'lov", () => {
+    expect(n.calcNasiya(5_000_000, 20, 6)).toEqual({ markup: 1_000_000, total: 6_000_000, monthly: 1_000_000 });
+    // oylik yuqoriga yaxlitlanadi — jami to'lov hech qachon kam chiqmaydi
+    expect(n.calcNasiya(5_000_000, 10, 3)).toEqual({ markup: 500_000, total: 5_500_000, monthly: 1_833_334 });
+    expect(n.calcNasiya(1_000_000, 12.5, 4)).toEqual({ markup: 125_000, total: 1_125_000, monthly: 281_250 });
+    expect(n.calcNasiya(999_999, 0, 12)).toEqual({ markup: 0, total: 999_999, monthly: 83_334 });
+  });
+
+  it("mijoz yozgan narxni tushunadi", () => {
+    for (const [input, out] of [
+      ["5000000", 5_000_000],
+      ["5 000 000", 5_000_000],
+      ["5,000,000", 5_000_000],
+      ["5.000.000", 5_000_000],
+      ["5 000 000 so'm", 5_000_000],
+      ["5000000 сум", 5_000_000],
+      ["5 mln", 5_000_000],
+      ["2,5 млн", 2_500_000],
+      ["12.5 mln so'm", 12_500_000],
+    ] as const) {
+      expect(n.parseAmount(input), input).toBe(out);
+    }
+    for (const bad of ["", "0", "-5000", "besh million", "5.5", "1,23,456", "12abc", "99999999999999"]) {
+      expect(n.parseAmount(bad), bad).toBeNull();
+    }
+  });
+
+  it("formatlash", () => {
+    expect(n.fmtSum(1_041_667)).toBe("1 041 667");
+    expect(n.fmtSum(500n)).toBe("500");
+    expect(n.fmtPercent(12)).toBe("12");
+    expect(n.fmtPercent(12.5)).toBe("12.5");
+  });
+
+  it("kanal posti: HTML xavfsiz, mijoz va hisob-kitob", () => {
+    const text = n.nasiyaChannelText(
+      { id: 7, product: "iPhone <15>", phone: "+998901234567", amount: 5000000n, months: 6, percent: 20, total: 6000000n, monthly: 1000000n } as any,
+      { id: 111n, fullName: "Ali", username: "ali_uz" },
+    );
+    expect(text).toContain("Nasiya zakaz #7");
+    expect(text).toContain("iPhone &lt;15&gt;");
+    expect(text).toContain("6 oy (ustama 20%)");
+    expect(text).toContain("Oylik to'lov: 1 000 000 so'm");
+    expect(text).toContain('<a href="tg://user?id=111">Ali</a> @ali_uz');
+  });
+});

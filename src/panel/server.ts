@@ -29,6 +29,22 @@ import {
   type Audience,
 } from "../services/broadcast.ts";
 import { invalidateCatalog } from "../services/catalog.ts";
+import {
+  AMOUNT_HARD_MAX,
+  calcNasiya,
+  clearNasiyaChannel,
+  CONDITION_MAX,
+  fmtPercent,
+  fmtSum,
+  listConditions,
+  listPlans,
+  MONTHS_MAX,
+  nasiyaAvailability,
+  nasiyaConfig,
+  PERCENT_MAX,
+  setNasiyaEnabled,
+  setNasiyaLimits,
+} from "../services/nasiya.ts";
 import { startOfTashkentDay } from "../services/orders.ts";
 import { setBanned } from "../services/users.ts";
 import { icon, type IconName } from "./icons.ts";
@@ -112,7 +128,10 @@ function pager(c: Context, pageNo: number, total: number) {
 /** chatId → kanal nomi (ulangan sotuvchilar kanallari). */
 async function channelTitles(): Promise<Map<string, string>> {
   const gs = await prisma.group.findMany({ select: { chatId: true, title: true }, orderBy: { title: "asc" } });
-  return new Map(gs.map((g) => [String(g.chatId), g.title]));
+  const map = new Map(gs.map((g) => [String(g.chatId), g.title]));
+  const nasiya = (await nasiyaConfig()).channel;
+  if (nasiya && !map.has(String(nasiya.chatId))) map.set(String(nasiya.chatId), `${nasiya.title} (nasiya)`);
+  return map;
 }
 
 /** Bu ID lardan qaysilari botga /start bosgan (mijoz sahifasi bor). */
@@ -157,6 +176,18 @@ function memberFeed(events: Array<Ev & { chatId: bigint; createdAt: Date }>, gro
       <div class="fm">${groups.get(String(e.chatId)) ?? String(e.chatId)} · <span title="${fmtDate(e.createdAt)}">${ago(e.createdAt)}</span></div></div></li>`,
   )}</ul>`;
 }
+
+// ───────────── Nasiya: holat belgisi ─────────────
+
+const NASIYA_STATUS: Record<string, [string, string]> = {
+  new: ["Yuborilgan", "blue"],
+  cancelled: ["Mijoz bekor qildi", "red"],
+  failed: ["Kanalga yetmadi", "amber"],
+};
+const nasiyaStatus = (s: string) => {
+  const [label, tone] = NASIYA_STATUS[s] ?? [s, "slate"];
+  return html`<span class="tag ${tone}">${label}</span>`;
+};
 
 // ───────────── Ilova ─────────────
 
@@ -520,7 +551,10 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     const [u, memberships, events, groups] = await Promise.all([
       prisma.user.findUnique({
         where: { id },
-        include: { orders: { orderBy: { createdAt: "desc" }, take: 100, include: { category: true } } },
+        include: {
+          orders: { orderBy: { createdAt: "desc" }, take: 100, include: { category: true } },
+          nasiyaOrders: { orderBy: { createdAt: "desc" }, take: 50 },
+        },
       }),
       prisma.channelMember.findMany({ where: { userId: id }, orderBy: { updatedAt: "desc" } }),
       prisma.channelEvent.findMany({ where: { userId: id }, orderBy: { createdAt: "desc" }, take: 20 }),
@@ -566,6 +600,16 @@ export function createPanel({ api, botUsername }: Deps): Hono {
             </table></div>`,
           )}
           <div class="stack">
+            ${u.nasiyaOrders.length
+              ? panel(
+                  "card",
+                  `Nasiya arizalari (${u.nasiyaOrders.length})`,
+                  html`${u.nasiyaOrders.map(
+                    (o) => html`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><b>#${o.id} · ${o.product}</b>${nasiyaStatus(o.status)}</div>
+                      <div class="small muted">${fmtSum(o.amount)} so'm · ${o.months} oy · oyiga ${fmtSum(o.monthly)} · ${fmtDate(o.createdAt)}</div></div>`,
+                  )}`,
+                )
+              : ""}
             ${panel(
               "users",
               "Ma'lumotlar",
@@ -917,6 +961,292 @@ export function createPanel({ api, botUsername }: Deps): Hono {
   app.post("/broadcasts/:id{[0-9]+}/cancel", async (c) => {
     const ok = await cancelBroadcast(Number(c.req.param("id")));
     return back(c, "/broadcasts", ok ? "Yuborish to'xtatildi" : "Bu xabar allaqachon tugagan", ok ? "ok" : "err");
+  });
+
+  // ── Nasiya (bo'lib to'lash) ──
+  /** «5 000 000» / «5000000» → son; bo'sh → 0; noto'g'ri → null */
+  const sumField = (v: unknown): number | null => {
+    const s = str(v).replace(/[\s,.'’]/g, "");
+    if (!s) return 0;
+    if (!/^\d+$/.test(s)) return null;
+    const n = Number(s);
+    return n <= AMOUNT_HARD_MAX ? n : null;
+  };
+  const percentField = (v: unknown): number | null => {
+    const s = str(v).replace(",", ".");
+    if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+    const n = Number(s);
+    return n <= PERCENT_MAX ? n : null;
+  };
+  const EXAMPLE = 1_000_000;
+  const nasiyaTabs = (on: "set" | "orders", count: number) =>
+    tabs([
+      ["/nasiya", "Sozlamalar", on === "set"],
+      ["/nasiya/orders", "Arizalar", on === "orders", count],
+    ]);
+
+  app.get("/nasiya", async (c) => {
+    const [cfg, avail, conditions, plans, count] = await Promise.all([
+      nasiyaConfig(),
+      nasiyaAvailability(),
+      listConditions(),
+      listPlans(true),
+      prisma.nasiyaOrder.count(),
+    ]);
+    const ch = cfg.channel;
+    const warnings: string[] = [];
+    if (!ch) warnings.push("Nasiya kanali ulanmagan — arizalar yuboriladigan joy yo'q.");
+    else if (!ch.botIsAdmin) warnings.push(`Bot «${ch.title}» kanalida admin emas — botni qayta admin qiling.`);
+    if (!plans.some((p) => p.isActive)) warnings.push("Faol muddat yo'q — kamida bitta muddat (oy va foiz) qo'shing.");
+    if (!conditions.length) warnings.push("Shartlar kiritilmagan — mijoz shartlarsiz to'g'ridan-to'g'ri tovar nomini yozadi.");
+
+    return c.html(
+      page(
+        "Nasiya",
+        "/nasiya",
+        html`${heading("card", "Nasiya", "Bo'lib to'lash: shartlar, muddatlar, foizlar va arizalar")}
+        ${nasiyaTabs("set", count)}
+        <div style="height:14px"></div>
+        ${flashFrom(c)}
+        <div class="grid">
+          ${panel(
+            "activity",
+            "Holat",
+            html`<div class="row" style="justify-content:space-between">
+                ${cfg.enabled ? html`<span class="tag green">${icon("checkCircle", 13)}Yoqilgan</span>` : html`<span class="tag">${icon("xCircle", 13)}O'chirilgan</span>`}
+                <form method="post" action="/nasiya/toggle" class="inline">
+                  ${cfg.enabled
+                    ? html`<button class="danger" onclick="return confirm('Nasiya o\\'chirilsinmi? Mijozlar botda «💳 Nasiya» tugmasini ko\\'rmaydi.')">${icon("eyeOff")}O'chirish</button>`
+                    : html`<button class="primary">${icon("eye")}Yoqish</button>`}
+                </form>
+              </div>
+              <p class="small ${avail === "ok" ? "" : "muted"}">${avail === "ok"
+                ? "✅ Mijozlar botda «💳 Nasiya» tugmasini ko'radi."
+                : cfg.enabled
+                  ? "⚠️ Yoqilgan, lekin quyidagilar tuzatilmaguncha mijozlarga ko'rinmaydi."
+                  : "Mijozlarga ko'rinmaydi."}</p>
+              ${warnings.map((w) => html`<div class="small" style="color:var(--danger);margin:4px 0">• ${w}</div>`)}`,
+          )}
+          ${panel(
+            "megaphone",
+            "Nasiya kanali",
+            html`${ch
+              ? html`<div><b>${ch.title}</b> ${ch.botIsAdmin ? html`<span class="tag green">bot admin</span>` : html`<span class="tag red">bot admin emas</span>`}</div>
+                  <div class="small muted" style="margin:6px 0">ID <code>${String(ch.chatId)}</code>${ch.link ? html` · <code>${ch.link}</code>` : ""}</div>
+                  <form method="post" action="/nasiya/channel/unlink" class="inline">
+                    <button class="danger" onclick="return confirm('Nasiya kanali uzilsinmi? Yangi arizalar yuborilmaydi.')">${icon("trash")}Uzish</button>
+                  </form>`
+              : html`<span class="tag red">ulanmagan</span>`}
+              <p class="small muted">Ulash: botni sotuvchilar kanaliga admin qiling — bot sizga tanlov yuboradi, «💳 Nasiya zakazlari» ni bosing (yoki kanalda <code>/link</code>).</p>`,
+          )}
+          ${panel(
+            "trending",
+            "Summa chegarasi",
+            html`<form method="post" action="/nasiya/limits" class="form">
+              <label>Eng kam narx, so'm (0 — chegara yo'q) <input name="min" inputmode="numeric" value="${cfg.minAmount ? fmtSum(cfg.minAmount) : "0"}"></label>
+              <label>Eng ko'p narx, so'm (0 — chegara yo'q) <input name="max" inputmode="numeric" value="${cfg.maxAmount ? fmtSum(cfg.maxAmount) : "0"}"></label>
+              <div><button class="primary">${icon("checkCircle")}Saqlash</button></div>
+            </form>`,
+          )}
+        </div>
+
+        <div style="height:14px"></div>
+        ${panel(
+          "calendar",
+          "Muddatlar va foizlar",
+          html`<div class="note">${icon("info")}<span>Har bir muddat uchun ustama foiz tovar narxiga bir marta qo'shiladi:
+            <b>jami = narx + narx × foiz / 100</b>, <b>oylik to'lov = jami / oylar soni</b>. Misol ustunida ${fmtSum(EXAMPLE)} so'mlik tovar hisoblangan.</span></div>
+          <div class="scroll"><table>
+            <tr><th>Muddat</th><th>Foiz</th><th>Misol: jami / oylik</th><th>Holat</th><th></th></tr>
+            ${plans.map((p) => {
+              const x = calcNasiya(EXAMPLE, p.percent, p.months);
+              return html`<tr>
+                <td><b>${p.months} oy</b></td>
+                <td><form method="post" action="/nasiya/plans/${p.id}" class="row" style="flex-wrap:nowrap;gap:6px">
+                  <input name="percent" value="${fmtPercent(p.percent)}" inputmode="decimal" style="width:80px" required> %
+                  <button title="Foizni saqlash">${icon("checkCircle")}Saqlash</button>
+                </form></td>
+                <td class="small">${fmtSum(x.total)} / <b>${fmtSum(x.monthly)}</b> so'm</td>
+                <td>${p.isActive ? html`<span class="tag green">faol</span>` : html`<span class="tag">o'chiq</span>`}</td>
+                <td><div class="row" style="flex-wrap:nowrap">
+                  <form method="post" action="/nasiya/plans/${p.id}/toggle" class="inline"><button>${p.isActive ? html`${icon("eyeOff")}O'chirish` : html`${icon("eye")}Yoqish`}</button></form>
+                  <form method="post" action="/nasiya/plans/${p.id}/delete" class="inline"><button class="danger icon-only" title="O'chirib tashlash" aria-label="O'chirib tashlash" onclick="return confirm('${p.months} oylik muddat o\\'chirilsinmi?')">${icon("trash")}</button></form>
+                </div></td>
+              </tr>`;
+            })}
+            ${plans.length ? "" : html`<tr><td colspan="5" class="empty">Muddat yo'q</td></tr>`}
+          </table></div>
+          <form method="post" action="/nasiya/plans" class="row" style="margin-top:12px">
+            <input name="months" type="number" min="1" max="${MONTHS_MAX}" placeholder="Oy, masalan 6" required style="width:150px">
+            <input name="percent" inputmode="decimal" placeholder="Foiz, masalan 20" required style="width:170px">
+            <button class="primary">${icon("plus")}Muddat qo'shish</button>
+          </form>`,
+        )}
+
+        <div style="height:14px"></div>
+        ${panel(
+          "info",
+          "Nasiya shartlari",
+          html`<p class="small muted">Mijoz «💳 Nasiya» ni bosganda shartlar shu tartibda, raqamlangan holda ko'rsatiladi va u «✅ Roziman» ni bosadi.</p>
+          ${conditions.map(
+            (x, i) => html`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;margin:8px 0">
+              <b style="min-width:24px;padding-top:8px">${i + 1}.</b>
+              <form method="post" action="/nasiya/conditions/${x.id}" class="row" style="flex:1;flex-wrap:nowrap;align-items:flex-start">
+                <textarea name="text" maxlength="${CONDITION_MAX}" required style="min-height:60px">${x.text}</textarea>
+                <button title="Saqlash">${icon("checkCircle")}Saqlash</button>
+              </form>
+              <form method="post" action="/nasiya/conditions/${x.id}/move" class="inline"><input type="hidden" name="dir" value="up"><button class="icon-only" title="Yuqoriga" aria-label="Yuqoriga" ${i === 0 ? "disabled" : ""}>${icon("arrowUp")}</button></form>
+              <form method="post" action="/nasiya/conditions/${x.id}/move" class="inline"><input type="hidden" name="dir" value="down"><button class="icon-only" title="Pastga" aria-label="Pastga" ${i === conditions.length - 1 ? "disabled" : ""}>${icon("arrowDown")}</button></form>
+              <form method="post" action="/nasiya/conditions/${x.id}/delete" class="inline"><button class="danger icon-only" title="O'chirish" aria-label="O'chirish" onclick="return confirm('Shart o\\'chirilsinmi?')">${icon("trash")}</button></form>
+            </div>`,
+          )}
+          ${conditions.length ? "" : html`<div class="empty">Shart kiritilmagan</div>`}
+          <form method="post" action="/nasiya/conditions" class="form" style="max-width:none;margin-top:12px">
+            <label>Yangi shart (${conditions.length + 1}-raqam bo'lib qo'shiladi)
+              <textarea name="text" maxlength="${CONDITION_MAX}" required style="min-height:70px" placeholder="Masalan: Pasport va 18 yoshdan katta bo'lish shart"></textarea></label>
+            <div><button class="primary">${icon("plus")}Shart qo'shish</button></div>
+          </form>`,
+        )}`,
+      ),
+    );
+  });
+
+  app.post("/nasiya/toggle", async (c) => {
+    const cfg = await nasiyaConfig();
+    await setNasiyaEnabled(!cfg.enabled);
+    if (cfg.enabled) return back(c, "/nasiya", "Nasiya o'chirildi — mijozlarga ko'rinmaydi");
+    const avail = await nasiyaAvailability();
+    if (avail === "ok") return back(c, "/nasiya", "Nasiya yoqildi — mijozlar botda «💳 Nasiya» tugmasini ko'radi");
+    return back(c, "/nasiya", "Yoqildi, lekin kanal yoki faol muddat yo'qligi sababli mijozlarga hali ko'rinmaydi", "err");
+  });
+
+  app.post("/nasiya/limits", async (c) => {
+    const body = await c.req.parseBody();
+    const min = sumField(body.min);
+    const max = sumField(body.max);
+    if (min === null || max === null) return back(c, "/nasiya", "Summani faqat raqamlarda yozing", "err");
+    if (min && max && min > max) return back(c, "/nasiya", "Eng kam narx eng ko'pidan katta bo'lmasin", "err");
+    await setNasiyaLimits(min, max);
+    return back(c, "/nasiya", "Summa chegarasi saqlandi");
+  });
+
+  app.post("/nasiya/channel/unlink", async (c) => {
+    await clearNasiyaChannel();
+    return back(c, "/nasiya", "Nasiya kanali uzildi");
+  });
+
+  // Muddatlar
+  app.post("/nasiya/plans", async (c) => {
+    const body = await c.req.parseBody();
+    const months = Number(str(body.months));
+    const percent = percentField(body.percent);
+    if (!Number.isInteger(months) || months < 1 || months > MONTHS_MAX) return back(c, "/nasiya", `Oylar soni 1 dan ${MONTHS_MAX} gacha butun son bo'lsin`, "err");
+    if (percent === null) return back(c, "/nasiya", `Foiz 0 dan ${PERCENT_MAX} gacha son bo'lsin (masalan 12 yoki 12.5)`, "err");
+    if (await prisma.nasiyaPlan.findUnique({ where: { months } })) return back(c, "/nasiya", `${months} oylik muddat allaqachon bor — foizini jadvalda o'zgartiring`, "err");
+    await prisma.nasiyaPlan.create({ data: { months, percent } });
+    return back(c, "/nasiya", `${months} oy — ${fmtPercent(percent)}% qo'shildi`);
+  });
+
+  app.post("/nasiya/plans/:id{[0-9]+}", async (c) => {
+    const p = await prisma.nasiyaPlan.findUnique({ where: { id: Number(c.req.param("id")) } });
+    if (!p) return back(c, "/nasiya", "Topilmadi", "err");
+    const percent = percentField((await c.req.parseBody()).percent);
+    if (percent === null) return back(c, "/nasiya", `Foiz 0 dan ${PERCENT_MAX} gacha son bo'lsin (masalan 12 yoki 12.5)`, "err");
+    await prisma.nasiyaPlan.update({ where: { id: p.id }, data: { percent } });
+    return back(c, "/nasiya", `${p.months} oy — foiz ${fmtPercent(percent)}% ga o'zgardi`);
+  });
+
+  app.post("/nasiya/plans/:id{[0-9]+}/toggle", async (c) => {
+    const p = await prisma.nasiyaPlan.findUnique({ where: { id: Number(c.req.param("id")) } });
+    if (!p) return back(c, "/nasiya", "Topilmadi", "err");
+    await prisma.nasiyaPlan.update({ where: { id: p.id }, data: { isActive: !p.isActive } });
+    return back(c, "/nasiya", `${p.months} oylik muddat ${p.isActive ? "o'chirildi" : "yoqildi"}`);
+  });
+
+  app.post("/nasiya/plans/:id{[0-9]+}/delete", async (c) => {
+    const p = await prisma.nasiyaPlan.findUnique({ where: { id: Number(c.req.param("id")) } });
+    if (!p) return back(c, "/nasiya", "Topilmadi", "err");
+    await prisma.nasiyaPlan.delete({ where: { id: p.id } });
+    return back(c, "/nasiya", `${p.months} oylik muddat o'chirib tashlandi`);
+  });
+
+  // Shartlar
+  const conditionText = (v: unknown) => str(v).replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n");
+
+  app.post("/nasiya/conditions", async (c) => {
+    const text = conditionText((await c.req.parseBody()).text);
+    if (!text || text.length > CONDITION_MAX) return back(c, "/nasiya", `Shart matni 1–${CONDITION_MAX} belgi bo'lsin`, "err");
+    const max = await prisma.nasiyaCondition.aggregate({ _max: { sortOrder: true } });
+    await prisma.nasiyaCondition.create({ data: { text, sortOrder: (max._max.sortOrder ?? 0) + 10 } });
+    return back(c, "/nasiya", "Shart qo'shildi");
+  });
+
+  app.post("/nasiya/conditions/:id{[0-9]+}", async (c) => {
+    const x = await prisma.nasiyaCondition.findUnique({ where: { id: Number(c.req.param("id")) } });
+    if (!x) return back(c, "/nasiya", "Topilmadi", "err");
+    const text = conditionText((await c.req.parseBody()).text);
+    if (!text || text.length > CONDITION_MAX) return back(c, "/nasiya", `Shart matni 1–${CONDITION_MAX} belgi bo'lsin`, "err");
+    await prisma.nasiyaCondition.update({ where: { id: x.id }, data: { text } });
+    return back(c, "/nasiya", "Shart saqlandi");
+  });
+
+  app.post("/nasiya/conditions/:id{[0-9]+}/move", async (c) => {
+    const id = Number(c.req.param("id"));
+    const dir = str((await c.req.parseBody()).dir) === "up" ? -1 : 1;
+    const list = await listConditions();
+    const i = list.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return c.redirect("/nasiya", 303);
+    [list[i], list[j]] = [list[j]!, list[i]!];
+    await prisma.$transaction(list.map((x, k) => prisma.nasiyaCondition.update({ where: { id: x.id }, data: { sortOrder: (k + 1) * 10 } })));
+    return c.redirect("/nasiya", 303);
+  });
+
+  app.post("/nasiya/conditions/:id{[0-9]+}/delete", async (c) => {
+    const res = await prisma.nasiyaCondition.deleteMany({ where: { id: Number(c.req.param("id")) } });
+    return back(c, "/nasiya", res.count ? "Shart o'chirildi" : "Topilmadi", res.count ? "ok" : "err");
+  });
+
+  // Arizalar
+  app.get("/nasiya/orders", async (c) => {
+    const status = c.req.query("status") ?? "";
+    const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
+    const where: Prisma.NasiyaOrderWhereInput = status in NASIYA_STATUS ? { status } : {};
+    const [total, all, orders] = await Promise.all([
+      prisma.nasiyaOrder.count({ where }),
+      prisma.nasiyaOrder.count(),
+      prisma.nasiyaOrder.findMany({ where, orderBy: { createdAt: "desc" }, skip: (pageNo - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { user: true } }),
+    ]);
+    return c.html(
+      page(
+        "Nasiya arizalari",
+        "/nasiya",
+        html`${heading("card", "Nasiya", `Jami ${total} ta ariza`)}
+        ${nasiyaTabs("orders", all)}
+        <form class="toolbar" method="get" action="/nasiya/orders" style="margin-top:14px">
+          <select name="status"><option value="">Barcha holatlar</option>
+            ${Object.entries(NASIYA_STATUS).map(([k, [l]]) => html`<option value="${k}" ${k === status ? "selected" : ""}>${l}</option>`)}
+          </select>
+          <button>${icon("search")}Ko'rsatish</button>
+        </form>
+        <div class="scroll"><table>
+          <tr><th>#</th><th>Mijoz</th><th>Tovar</th><th class="num">Narxi</th><th>Muddat</th><th class="num">Oylik</th><th class="num">Jami</th><th>Holat</th><th>Sana</th></tr>
+          ${orders.map(
+            (o) => html`<tr><td class="muted">${o.id}</td>
+              <td>${person(o.user.fullName, o.userId, o.phone, `/clients/${String(o.userId)}`)}</td>
+              <td>${o.product}</td>
+              <td class="num">${fmtSum(o.amount)}</td>
+              <td>${o.months} oy · ${fmtPercent(o.percent)}%</td>
+              <td class="num"><b>${fmtSum(o.monthly)}</b></td>
+              <td class="num">${fmtSum(o.total)}</td>
+              <td>${nasiyaStatus(o.status)}</td>
+              <td class="small muted" title="${ago(o.createdAt)}">${fmtDate(o.createdAt)}</td></tr>`,
+          )}
+          ${orders.length ? "" : html`<tr><td colspan="9" class="empty">Ariza yo'q</td></tr>`}
+        </table></div>
+        ${pager(c, pageNo, total)}`,
+      ),
+    );
   });
 
   // ── Zakazlar ──

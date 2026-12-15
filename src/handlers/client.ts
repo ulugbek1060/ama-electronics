@@ -2,8 +2,10 @@
  * Mijoz oqimi:
  * 1) Instagram → bot (?start=ig)  2) til  3) Telegram raqamini ulashish
  * 4) bo'lim  5) mahsulot nomi  6) tasdiqlash → zakaz sotuvchilar kanaliga
+ * «💳 Nasiya» oqimi — handlers/nasiya.ts
  */
-import { Composer, InlineKeyboard, Keyboard } from "grammy";
+import { fileURLToPath } from "node:url";
+import { Composer, InlineKeyboard, InputFile, Keyboard } from "grammy";
 import type { Ctx } from "../context.ts";
 import { prisma } from "../db.ts";
 import { isLang, LANG_LABELS, LANGS, t } from "../i18n.ts";
@@ -20,9 +22,11 @@ import {
   sendClientContact,
   sendOrderToGroup,
 } from "../services/orders.ts";
+import { fmtSum, nasiyaAvailability, refreshNasiyaPost } from "../services/nasiya.ts";
 import { getNumberSetting, getSetting } from "../services/settings.ts";
 import { clearState, getState, setState } from "../services/state.ts";
 import { notifyAdmins, setSourceOnce } from "../services/users.ts";
+import { handleNasiyaText, startNasiya } from "./nasiya.ts";
 
 export const clientHandlers = new Composer<Ctx>();
 const priv = clientHandlers.chatType("private");
@@ -33,25 +37,47 @@ const pendingCategory = new Map<string, number>();
 // ───────────── Ekranlar ─────────────
 
 export async function showMainMenu(ctx: Ctx): Promise<void> {
-  const kb = new InlineKeyboard()
-    .text(ctx.t("btn-order"), "order")
-    .row()
-    .text(ctx.t("btn-my"), "my")
+  const kb = new InlineKeyboard().text(ctx.t("btn-order"), "order").row();
+  if ((await nasiyaAvailability()) === "ok") kb.text(ctx.t("btn-nasiya"), "n").row();
+  kb.text(ctx.t("btn-my"), "my")
     .text(ctx.t("btn-settings"), "set")
     .row();
   await render(ctx, ctx.t("main-title"), kb);
 }
 
-/** Pastki doimiy menyu (reply keyboard). «☎️ Aloqa» faqat admin matn kiritgan bo'lsa ko'rinadi. */
+/**
+ * Pastki doimiy menyu (reply keyboard). «💳 Nasiya» — admin yoqqan va sozlangan bo'lsa,
+ * «☎️ Aloqa» — admin matn kiritgan bo'lsa ko'rinadi.
+ */
 async function mainKeyboard(ctx: Ctx): Promise<Keyboard> {
-  const kb = new Keyboard().text(ctx.t("btn-order")).row().text(ctx.t("btn-my")).text(ctx.t("btn-settings")).row();
+  const kb = new Keyboard().text(ctx.t("btn-order")).row();
+  if ((await nasiyaAvailability()) === "ok") kb.text(ctx.t("btn-nasiya")).row();
+  kb.text(ctx.t("btn-my")).text(ctx.t("btn-settings")).row();
   if (await getSetting("support_text")) kb.text(ctx.t("btn-support")).row();
   return kb.resized().persistent();
 }
 
-/** Bosh ekran + pastki menyu (yangi xabar sifatida). */
+/** Bosh ekran banneri (assets/ — src/ va dist/ dan bir xil masofada). */
+const WELCOME_IMAGE = fileURLToPath(new URL("../../assets/welcome.jpg", import.meta.url));
+/** Birinchi yuklashdan keyin Telegram file_id — rasm qayta yuklanmaydi. */
+let welcomePhotoId: string | undefined;
+
+/** Bosh ekran: banner + matn + pastki menyu (yangi xabar sifatida). */
 async function sendMainMenu(ctx: Ctx): Promise<void> {
-  await ctx.reply(ctx.t("main-title"), { parse_mode: "HTML", reply_markup: await mainKeyboard(ctx) });
+  const caption = ctx.t("main-title");
+  const reply_markup = await mainKeyboard(ctx);
+  try {
+    const sent = await ctx.replyWithPhoto(welcomePhotoId ?? new InputFile(WELCOME_IMAGE), {
+      caption,
+      parse_mode: "HTML",
+      reply_markup,
+    });
+    welcomePhotoId ??= sent.photo?.at(-1)?.file_id;
+  } catch (err) {
+    logger.warn({ err }, "welcome photo failed, sending text");
+    welcomePhotoId = undefined;
+    await ctx.reply(caption, { parse_mode: "HTML", reply_markup });
+  }
 }
 
 function langKeyboard(): InlineKeyboard {
@@ -235,17 +261,31 @@ priv.callbackQuery("oy", async (ctx) => {
 // ───────────── Mening zakazlarim ─────────────
 
 async function showMyOrders(ctx: Ctx): Promise<void> {
-  const orders = await prisma.order.findMany({ where: { userId: ctx.dbUser.id }, orderBy: { id: "desc" }, take: 10 });
-  if (!orders.length) {
+  const [orders, nasiya] = await Promise.all([
+    prisma.order.findMany({ where: { userId: ctx.dbUser.id }, orderBy: { id: "desc" }, take: 10 }),
+    // yuborilmay qolgan (failed) arizalar mijozga ko'rsatilmaydi — unga xato darhol aytilgan
+    prisma.nasiyaOrder.findMany({ where: { userId: ctx.dbUser.id, status: { not: "failed" } }, orderBy: { id: "desc" }, take: 5 }),
+  ]);
+  if (!orders.length && !nasiya.length) {
     await render(ctx, ctx.t("my-empty"), navRow(ctx, new InlineKeyboard().text(ctx.t("btn-order"), "order").row()));
     return;
   }
-  const lines = [`<b>${ctx.t("my-title")}</b>`, ""];
+  const date = (d: Date) => d.toLocaleDateString("ru-RU", { timeZone: "Asia/Tashkent" });
+  const lines: string[] = [];
   const kb = new InlineKeyboard();
+  if (orders.length) lines.push(`<b>${ctx.t("my-title")}</b>`, "");
   for (const o of orders) {
-    const date = o.createdAt.toLocaleDateString("ru-RU", { timeZone: "Asia/Tashkent" });
-    lines.push(`<b>#${o.id}</b> · ${escapeHtml(o.product)}`, `    ${ctx.t(`status-${o.status}`)} · ${date}`);
+    lines.push(`<b>#${o.id}</b> · ${escapeHtml(o.product)}`, `    ${ctx.t(`status-${o.status}`)} · ${date(o.createdAt)}`);
     if (o.status === "new") kb.text(ctx.t("btn-cancel-order", { id: o.id }), `ox:${o.id}`).row();
+  }
+  if (nasiya.length) lines.push(...(lines.length ? [""] : []), `<b>${ctx.t("my-nasiya-title")}</b>`, "");
+  for (const o of nasiya) {
+    lines.push(
+      `<b>#${o.id}</b> · ${escapeHtml(o.product)} · ${fmtSum(o.amount)}`,
+      `    ${ctx.t("my-nasiya-line", { months: String(o.months), monthly: fmtSum(o.monthly) })}`,
+      `    ${ctx.t(`status-${o.status}`)} · ${date(o.createdAt)}`,
+    );
+    if (o.status === "new") kb.text(ctx.t("btn-cancel-nasiya", { id: o.id }), `nx:${o.id}`).row();
   }
   navRow(ctx, kb);
   await render(ctx, lines.join("\n"), kb);
@@ -266,6 +306,18 @@ priv.callbackQuery(/^ox:(\d+)$/, async (ctx) => {
   const res = await prisma.order.updateMany({ where: { id: o.id, status: "new" }, data: { status: "cancelled" } });
   if (res.count) await markCancelledInGroup(ctx.api, o);
   await ack(ctx, ctx.t("order-cancelled"));
+  await showMyOrders(ctx);
+});
+
+priv.callbackQuery(/^nx:(\d+)$/, async (ctx) => {
+  const id = idArg(ctx);
+  const res = await prisma.nasiyaOrder.updateMany({ where: { id, userId: ctx.dbUser.id, status: "new" }, data: { status: "cancelled" } });
+  if (!res.count) {
+    await ack(ctx, ctx.t("order-not-found"), true);
+    return showMyOrders(ctx);
+  }
+  await refreshNasiyaPost(ctx.api, id);
+  await ack(ctx, ctx.t("nasiya-cancelled"));
   await showMyOrders(ctx);
 });
 
@@ -310,6 +362,7 @@ priv.on("message:contact", async (ctx, next) => {
   ctx.dbUser.phone = phone;
   await clearState(ctx.dbUser.id);
   await ctx.reply(ctx.t("phone-saved"), { reply_markup: await mainKeyboard(ctx) });
+  if (s.data.next === "nasiya") return startNasiya(ctx);
   if (s.data.categoryId) return askProduct(ctx, s.data.categoryId);
   await showCategories(ctx);
 });
@@ -321,6 +374,7 @@ const MENU = {
   my: menuLabel("btn-my"),
   settings: menuLabel("btn-settings"),
   support: menuLabel("btn-support"),
+  nasiya: menuLabel("btn-nasiya"),
 };
 
 priv.on("message:text", async (ctx, next) => {
@@ -330,6 +384,7 @@ priv.on("message:text", async (ctx, next) => {
     if (!ctx.dbUser.phone) return askPhone(ctx);
     return showCategories(ctx);
   }
+  if (MENU.nasiya.has(txt)) return startNasiya(ctx);
   if (MENU.my.has(txt)) return showMyOrders(ctx);
   if (MENU.settings.has(txt)) return showSettings(ctx);
   if (MENU.support.has(txt)) {
@@ -351,6 +406,7 @@ priv.on("message:text", async (ctx, next) => {
     });
     return;
   }
+  if (await handleNasiyaText(ctx, s, text)) return;
   if (s.step === "product") {
     if (text.length < 2 || text.length > 200) {
       await ctx.reply(ctx.t("product-invalid"));

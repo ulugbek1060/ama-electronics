@@ -46,7 +46,7 @@ describe.skipIf(!DB)("web panel", () => {
     };
     app = createPanel({ api: api as any, botUsername: "test_bot" });
 
-    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users, channel_members, channel_events, broadcasts RESTART IDENTITY CASCADE`);
+    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users, channel_members, channel_events, broadcasts, nasiya_orders, nasiya_plans, nasiya_conditions RESTART IDENTITY CASCADE`);
     await prisma.$executeRawUnsafe(`DELETE FROM categories WHERE slug NOT IN ('smartfon','noutbuk','aksessuar','gadjet')`);
     await prisma.user.create({ data: { id: 501n, fullName: "Ali Valiyev", username: "alivali", phone: "+998901112233", lang: "uz", source: "ig" } });
     await prisma.user.create({ data: { id: 502n, fullName: "Sotuvchi", username: "seller" } });
@@ -256,5 +256,79 @@ describe.skipIf(!DB)("web panel", () => {
       body: "text=spam&audience=all",
     });
     expect(evil.status).toBe(403);
+  });
+  it("nasiya: yoqish, muddat va foizlar, shartlar, summa chegarasi, arizalar", async () => {
+    const flashOf = (res: Response) => decodeURIComponent(res.headers.get("location") ?? "");
+    const view = async (path: string) => (await (await get(path)).text()).replaceAll("&#39;", "'");
+    let page = await view("/nasiya");
+    expect(page).toContain("Nasiya kanali");
+    expect(page).toContain("ulanmagan");
+    expect(page).toContain("Faol muddat yo'q");
+
+    // muddatlar
+    expect(flashOf(await post("/nasiya/plans", { months: "6", percent: "12,5" }))).toContain("ok=6 oy — 12.5%");
+    expect(flashOf(await post("/nasiya/plans", { months: "6", percent: "20" }))).toContain("allaqachon bor");
+    expect(flashOf(await post("/nasiya/plans", { months: "0", percent: "20" }))).toContain("err=");
+    expect(flashOf(await post("/nasiya/plans", { months: "3", percent: "-5" }))).toContain("err=");
+    expect(flashOf(await post("/nasiya/plans", { months: "3", percent: "abc" }))).toContain("err=");
+    await post("/nasiya/plans", { months: "3", percent: "10" });
+    const six = await prisma.nasiyaPlan.findUnique({ where: { months: 6 } });
+    expect(six.percent).toBe(12.5);
+    await post(`/nasiya/plans/${six.id}`, { percent: "20" });
+    expect((await prisma.nasiyaPlan.findUnique({ where: { months: 6 } })).percent).toBe(20);
+    await post(`/nasiya/plans/${six.id}/toggle`, {});
+    expect((await prisma.nasiyaPlan.findUnique({ where: { months: 6 } })).isActive).toBe(false);
+    await post(`/nasiya/plans/${six.id}/toggle`, {});
+    page = await view("/nasiya");
+    expect(page).toContain("1 200 000 / <b>200 000</b> so'm"); // 1 000 000 × 1.2 / 6
+
+    // shartlar: qo'shish, tartib, tahrirlash, o'chirish
+    await post("/nasiya/conditions", { text: "Pasport kerak" });
+    await post("/nasiya/conditions", { text: "<b>18</b> yoshdan katta" });
+    expect(flashOf(await post("/nasiya/conditions", { text: "   " }))).toContain("err=");
+    const [c1, c2] = await prisma.nasiyaCondition.findMany({ orderBy: { id: "asc" } });
+    await post(`/nasiya/conditions/${c2.id}/move`, { dir: "up" });
+    const { listConditions } = await import("../src/services/nasiya.ts");
+    expect((await listConditions()).map((x: any) => x.id)).toEqual([c2.id, c1.id]);
+    await post(`/nasiya/conditions/${c1.id}`, { text: "Pasport va ID karta" });
+    expect((await prisma.nasiyaCondition.findUnique({ where: { id: c1.id } })).text).toBe("Pasport va ID karta");
+    page = await view("/nasiya");
+    expect(page).toContain("&lt;b&gt;18&lt;/b&gt; yoshdan katta");
+    await post(`/nasiya/conditions/${c1.id}/delete`, {});
+    expect(await prisma.nasiyaCondition.count()).toBe(1);
+
+    // summa chegarasi
+    expect(flashOf(await post("/nasiya/limits", { min: "5 000 000", max: "1 000 000" }))).toContain("err=");
+    expect(flashOf(await post("/nasiya/limits", { min: "abc", max: "" }))).toContain("err=");
+    await post("/nasiya/limits", { min: "1 000 000", max: "" });
+    const { nasiyaConfig, nasiyaAvailability } = await import("../src/services/nasiya.ts");
+    expect(await nasiyaConfig()).toMatchObject({ minAmount: 1_000_000, maxAmount: 0 });
+
+    // yoqish: kanal yo'q — ogohlantiradi, mijozlarga ko'rinmaydi
+    expect(flashOf(await post("/nasiya/toggle", {}))).toContain("err=Yoqildi, lekin");
+    expect(await nasiyaAvailability()).toBe("no_channel");
+    const { setNasiyaChannel } = await import("../src/services/nasiya.ts");
+    await setNasiyaChannel({ chatId: -100777n, title: "Nasiya sotuvchilar", link: "https://t.me/+n" });
+    expect(await nasiyaAvailability()).toBe("ok");
+    page = await view("/nasiya");
+    expect(page).toContain("Mijozlar botda «💳 Nasiya» tugmasini ko'radi");
+    expect(page).toContain("Nasiya sotuvchilar");
+    await post("/nasiya/channel/unlink", {});
+    expect((await nasiyaConfig()).channel).toBeNull();
+    expect(flashOf(await post("/nasiya/toggle", {}))).toContain("o'chirildi");
+    expect((await nasiyaConfig()).enabled).toBe(false);
+
+    // arizalar va mijoz sahifasi
+    await prisma.nasiyaOrder.create({
+      data: { userId: 501n, product: "Galaxy S24", phone: "+998901112233", amount: 5000000n, months: 6, percent: 20, total: 6000000n, monthly: 1000000n },
+    });
+    const list = await view("/nasiya/orders");
+    expect(list).toContain("Galaxy S24");
+    expect(list).toContain("6 000 000");
+    expect(await view("/nasiya/orders?status=cancelled")).toContain("Ariza yo'q");
+    expect(await (await get("/clients/501")).text()).toContain("Nasiya arizalari (1)");
+
+    // boshqa saytdan o'zgartirib bo'lmaydi
+    expect((await post("/nasiya/toggle", {}, "https://evil.example")).status).toBe(403);
   });
 });

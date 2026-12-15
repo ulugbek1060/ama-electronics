@@ -4,7 +4,18 @@ lang-choose = 🌐 Tilni tanlang · Тилни танланг · Выберит�
 
 ## Umumiy
 main-title =
-    <b>Ama Electronics</b> — kerakli texnikani yozing, sotuvchilar o'zlari sizga taklif bilan yozishadi.
+    👋 <b>Ama Electronics</b>ga xush kelibsiz!
+
+    Smartfon, noutbuk, planshet, quloqchin yoki boshqa texnika kerakmi? Do'konma-do'kon yurish shart emas.
+
+    <b>Qanday ishlaydi:</b>
+    1️⃣ Kerakli mahsulotni yozasiz
+    2️⃣ Zakazingiz o'nlab sotuvchilarga yetib boradi
+    3️⃣ Sotuvchilar o'zlari sizga narx va taklif bilan yozishadi
+
+    ✅ Bepul  ·  ⚡ Tez  ·  🤝 Sotuvchi bilan to'g'ridan-to'g'ri
+
+    Boshlash uchun pastdagi <b>🛒 Zakaz berish</b> tugmasini bosing 👇
 btn-order = 🛒 Zakaz berish
 btn-my = 📋 Mening zakazlarim
 btn-settings = ⚙️ Sozlamalar
@@ -115,3 +126,65 @@ contact-dm =
 btn-contact-client = 📞 Mijoz bilan bog'lanish
 contact-updated = Tugma yangilandi — «📞 Mijoz bilan bog'lanish» ni qayta bosing.
 btn-open-client = 👤 Mijoz profilini ochish
+
+## Nasiya (bo'lib to'lash)
+btn-nasiya = 💳 Nasiya
+nasiya-off = 💳 Nasiya xizmati hozircha mavjud emas. Keyinroq urinib ko'ring.
+nasiya-terms-title = 💳 <b>Nasiya (bo'lib to'lash) shartlari</b>
+nasiya-terms-footer = Shartlarga rozi bo'lsangiz, «✅ Roziman» tugmasini bosing.
+btn-nasiya-agree = ✅ Roziman, davom etish
+nasiya-ask-product =
+    💳 <b>Nasiya</b>
+
+    📦 Qaysi tovarni nasiyaga olmoqchisiz? Nomini yozing.
+    Masalan: iPhone 15 Pro 256GB
+nasiya-ask-amount =
+    📦 Tovar: <b>{ $product }</b>
+
+    💰 Tovar narxini so'mda yozing.
+    Masalan: 5 000 000
+nasiya-amount-invalid = ⚠️ Narxni raqamlarda yozing, masalan: 5 000 000
+nasiya-amount-min = ⚠️ Nasiya { $min } so'mdan boshlanadi. Boshqa summa yozing.
+nasiya-amount-max = ⚠️ Nasiyaning eng ko'p summasi { $max } so'm. Boshqa summa yozing.
+nasiya-choose-term =
+    📦 Tovar: <b>{ $product }</b>
+    💰 Narxi: <b>{ $amount } so'm</b>
+
+    📅 Necha oyga olmoqchisiz? Muddatni tanlang:
+
+    { $table }
+nasiya-term-line = ▫️ { $months } oy — oyiga <b>{ $monthly } so'm</b>
+btn-nasiya-term = 📅 { $months } oy
+btn-nasiya-change-amount = ✏️ Narxni o'zgartirish
+nasiya-summary =
+    💳 <b>Nasiya hisob-kitobi</b>
+
+    📦 Tovar: <b>{ $product }</b>
+    💰 Narxi: { $amount } so'm
+    📅 Muddat: { $months } oy
+    📈 Ustama: { $percent }% — { $markup } so'm
+    💵 Jami to'lov: <b>{ $total } so'm</b>
+    🗓 Oylik to'lov: <b>{ $monthly } so'm</b> × { $months } oy
+    📞 Telefon: { $phone }
+
+    Tasdiqlasangiz, arizangiz sotuvchilarga yuboriladi.
+btn-nasiya-change-term = 📅 Muddatni o'zgartirish
+nasiya-plan-changed = Muddat shartlari o'zgardi — hisob-kitobni qayta tekshiring.
+nasiya-sent = ✅ <b>#{ $id }</b> nasiya arizangiz qabul qilindi! Birozdan so'ng sotuvchilarimiz siz bilan aloqaga chiqadi.
+nasiya-cancelled = ❌ Nasiya arizasi bekor qilindi.
+nasiya-send-error = Arizani yuborib bo'lmadi. Admin xabardor qilindi, keyinroq urinib ko'ring.
+nasiya-duplicate = Bu ariza so'nggi 24 soat ichida yuborilgan. Sotuvchilar javobini kuting.
+my-nasiya-title = 💳 Nasiya arizalari
+my-nasiya-line = { $months } oy · oyiga { $monthly } so'm
+btn-cancel-nasiya = ❌ Nasiya #{ $id } ni bekor qilish
+nasiya-channel-order =
+    💳 <b>Nasiya zakaz #{ $id }</b>
+
+    📦 <b>{ $product }</b>
+    💰 Narxi: { $amount } so'm
+    📅 Muddat: { $months } oy (ustama { $percent }%)
+    💵 Jami: { $total } so'm
+    🗓 Oylik to'lov: { $monthly } so'm
+    📞 { $phone }
+    👤 { $client } · ID: <code>{ $userId }</code>
+nasiya-channel-cancelled = ❌ Mijoz nasiya arizasini bekor qildi

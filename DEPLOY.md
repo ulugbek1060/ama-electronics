@@ -142,6 +142,7 @@ cat > /etc/nginx/sites-available/oga-panel <<EOF
 server {
     listen 80;
     server_name $DOMEN;
+    client_max_body_size 12m;   # «Xabar yuborish» sahifasida rasm yuklash uchun (10 MB gacha)
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_set_header Host \$host;

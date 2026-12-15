@@ -10,6 +10,7 @@ import { logger } from "../logger.ts";
 import { categories, categoryLabel, getCategory, invalidateCatalog } from "../services/catalog.ts";
 import { refreshGroupOrder } from "../services/orders.ts";
 import { recordChatMember } from "../services/members.ts";
+import { isNasiyaChannel, nasiyaConfig, setNasiyaBotAdmin, setNasiyaChannel } from "../services/nasiya.ts";
 import { getSetting } from "../services/settings.ts";
 import { isAdmin, notifyAdmins } from "../services/users.ts";
 
@@ -37,27 +38,40 @@ export async function checkGroupRights(ctx: Ctx, chatId: bigint): Promise<{ ok: 
   return { ok: missing.length === 0, missing };
 }
 
-function categoryKeyboard(cats: Category[], data: (c: Category) => string): InlineKeyboard {
+/** Bo'limlar + oxirida «💳 Nasiya zakazlari» (nasiya arizalari tushadigan kanal). */
+function categoryKeyboard(cats: Category[], data: (c: Category) => string, nasiyaData: string): InlineKeyboard {
   const kb = new InlineKeyboard();
   for (const c of cats) kb.text(categoryLabel(c, "uz"), data(c)).row();
+  kb.text(NASIYA_LABEL, nasiyaData).row();
   return kb;
+}
+
+const NASIYA_LABEL = "💳 Nasiya zakazlari";
+
+/** Kanal uchun sotuvchilar qo'shiladigan havola: ochiq kanal — t.me/username, yopiq — so'rov bilan kiriladigan havola. */
+async function channelInvite(api: Api, chatId: number, name: string): Promise<{ title: string; inviteLink: string; isPublic: boolean }> {
+  const chat = await api.getChat(chatId);
+  const username = "username" in chat ? chat.username : undefined;
+  const title = ("title" in chat && chat.title) || String(chatId);
+  if (username) return { title, inviteLink: `https://t.me/${username}`, isPublic: true };
+  const link = await api.createChatInviteLink(chatId, { creates_join_request: true, name });
+  return { title, inviteLink: link.invite_link, isPublic: false };
+}
+
+/** Kanalni nasiya arizalari uchun ulaydi. Tayyor xabar matnini qaytaradi. */
+async function linkNasiyaChannel(api: Api, chatId: number): Promise<string> {
+  const { title, inviteLink } = await channelInvite(api, chatId, "sotuvchilar-nasiya");
+  const prev = (await nasiyaConfig()).channel;
+  await setNasiyaChannel({ chatId: BigInt(chatId), title, link: inviteLink });
+  const replaced = prev && prev.chatId !== BigInt(chatId) ? `\n(Avvalgi nasiya kanali «${escapeHtml(prev.title)}» uzildi.)` : "";
+  return `✅ «${escapeHtml(title)}» kanali → ${NASIYA_LABEL} uchun ulandi.${replaced}\n\nMijozlar tasdiqlagan nasiya arizalari endi shu kanalga post bo'lib tushadi. Nasiyani panelda yoqishni unutmang.\nSotuvchilarni qo'shish havolasi: ${inviteLink}`;
 }
 
 /** Kanalni bo'limga ulaydi va bazaga yozadi. Tayyor xabar matnini qaytaradi. */
 async function linkChannel(api: Api, chatId: number, cat: Category): Promise<string> {
-  const chat = await api.getChat(chatId);
-  const username = "username" in chat ? chat.username : undefined;
-  const title = ("title" in chat && chat.title) || cat.nameUz;
-
-  let inviteLink: string;
-  if (username) {
-    inviteLink = `https://t.me/${username}`;
-  } else {
-    const link = await api.createChatInviteLink(chatId, { creates_join_request: true, name: `sotuvchilar-${cat.slug}` });
-    inviteLink = link.invite_link;
-  }
+  const { title, inviteLink, isPublic } = await channelInvite(api, chatId, `sotuvchilar-${cat.slug}`);
   const members = await api.getChatMemberCount(chatId).catch(() => 0);
-  const data = { chatId: BigInt(chatId), threadId: null, title, inviteLink, isPublic: Boolean(username), botIsAdmin: true, membersCount: members };
+  const data = { chatId: BigInt(chatId), threadId: null, title, inviteLink, isPublic, botIsAdmin: true, membersCount: members };
   await prisma.group.upsert({ where: { categoryId: cat.id }, create: { categoryId: cat.id, ...data }, update: data });
   invalidateCatalog();
   return `✅ «${escapeHtml(title)}» kanali → ${escapeHtml(categoryLabel(cat, "uz"))} bo'limiga ulandi.\n\nShu bo'limdagi barcha zakazlar endi shu kanalga post bo'lib tushadi.\nSotuvchilarni qo'shish havolasi: ${inviteLink}`;
@@ -74,7 +88,7 @@ channels.command("link", async (ctx) => {
     await ctx.reply(rightsHint(rights.missing)).catch(() => {});
     return;
   }
-  const kb = categoryKeyboard(await categories(true), (c) => `lk:${c.id}:0`);
+  const kb = categoryKeyboard(await categories(true), (c) => `lk:${c.id}:0`, "lkn");
   await ctx.reply("Bu kanalga qaysi bo'lim zakazlari tushsin? (faqat bot admini tanlay oladi)", { reply_markup: kb });
   await ctx.deleteMessage().catch(() => {});
 });
@@ -86,6 +100,14 @@ channels.callbackQuery(/^lk:(\d+):(\d+)$/, async (ctx) => {
   const text = await linkChannel(ctx.api, ctx.chat.id, cat);
   await ack(ctx, "✅ Ulandi");
   // Kanal obunachilari bu xizmat xabarini ko'rmasin: o'chiriladi, natija adminga shaxsiyda
+  await ctx.deleteMessage().catch(() => {});
+  await ctx.api.sendMessage(ctx.from.id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(() => {});
+});
+
+channels.callbackQuery("lkn", async (ctx) => {
+  if (!(await isAdmin(BigInt(ctx.from.id)))) return ack(ctx, "Faqat bot admini", true);
+  const text = await linkNasiyaChannel(ctx.api, ctx.chat.id);
+  await ack(ctx, "✅ Ulandi");
   await ctx.deleteMessage().catch(() => {});
   await ctx.api.sendMessage(ctx.from.id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(() => {});
 });
@@ -109,6 +131,21 @@ groupHandlers.chatType("private").callbackQuery(/^lc:(\d+):(-?\d+)$/, async (ctx
   }
 });
 
+groupHandlers.chatType("private").callbackQuery(/^lcn:(-?\d+)$/, async (ctx) => {
+  if (!ctx.isAdmin) return ack(ctx, "Faqat bot admini", true);
+  const chatId = Number(ctx.match[1]);
+  try {
+    const rights = await checkGroupRights(ctx, BigInt(chatId));
+    if (!rights.ok) return ack(ctx, rightsHint(rights.missing), true);
+    const text = await linkNasiyaChannel(ctx.api, chatId);
+    await ack(ctx, "✅ Ulandi");
+    await ctx.editMessageText(text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+  } catch (err) {
+    logger.warn({ err, chatId }, "link nasiya channel failed");
+    await ack(ctx, "⚠️ Bot kanalga kira olmayapti — admin qilinganini tekshiring", true);
+  }
+});
+
 // ───────────── Eski xabarlardagi callback tugmalar (ow/ot/os/or) ─────────────
 // Bosilsa — xabar yangi «📞 Mijoz bilan bog'lanish» havola-tugmasiga almashtiriladi.
 
@@ -125,7 +162,9 @@ groupHandlers.callbackQuery(/^(?:ow|ot|os|or):(\d+)$/, async (ctx) => {
 groupHandlers.on("chat_join_request", async (ctx) => {
   const req = ctx.chatJoinRequest;
   const group = await prisma.group.findFirst({ where: { chatId: BigInt(req.chat.id) } });
-  if (!group) return;
+  const nasiya = group ? null : (await nasiyaConfig()).channel;
+  if (!group && nasiya?.chatId !== BigInt(req.chat.id)) return;
+  const title = group?.title ?? nasiya!.title;
 
   const user = await prisma.user.findUnique({ where: { id: BigInt(req.from.id) } });
   const approved = !user?.isBanned;
@@ -136,7 +175,7 @@ groupHandlers.on("chat_join_request", async (ctx) => {
     logger.warn({ err }, "join request decision failed");
     return;
   }
-  if (user) {
+  if (user && group) {
     await prisma.joinRequest.create({
       data: { userId: user.id, groupId: group.id, status: approved ? "approved" : "declined", decidedAt: new Date() },
     });
@@ -145,7 +184,7 @@ groupHandlers.on("chat_join_request", async (ctx) => {
   const lang = (user?.lang ?? config.GROUP_LOCALE) as Lang;
   const rules = await getSetting("group_rules");
   await ctx.api
-    .sendMessage(req.user_chat_id, t(lang, "join-welcome", { title: escapeHtml(group.title), rules: escapeHtml(rules) }), {
+    .sendMessage(req.user_chat_id, t(lang, "join-welcome", { title: escapeHtml(title), rules: escapeHtml(rules) }), {
       parse_mode: "HTML",
     })
     .catch(() => {});
@@ -174,6 +213,18 @@ groupHandlers.on("my_chat_member", async (ctx) => {
   const title = ("title" in upd.chat && upd.chat.title) || String(chatId);
   const linked = await prisma.group.count({ where: { chatId } });
 
+  // Nasiya kanali: bot huquqi olinsa — nasiya arizalari to'xtaydi (mijozlarga «vaqtincha mavjud emas»)
+  if (await isNasiyaChannel(chatId)) {
+    await setNasiyaBotAdmin(ok);
+    if (!ok) {
+      await notifyAdmins(
+        ctx.api,
+        `⚠️ Bot «${escapeHtml(title)}» (nasiya kanali)da endi admin emas (${upd.new_chat_member.status}). Nasiya arizalari to'xtadi — botni qayta admin qiling.`,
+      );
+    }
+    if (!linked) return;
+  }
+
   if (linked) {
     await prisma.group.updateMany({ where: { chatId }, data: { botIsAdmin: ok } });
     invalidateCatalog();
@@ -189,7 +240,7 @@ groupHandlers.on("my_chat_member", async (ctx) => {
   // Yangi kanal: botni admin qilgan odam bot admini bo'lsa — unga bo'lim tanlash tugmalari
   if (upd.chat.type !== "channel" || !ok || upd.old_chat_member.status === "administrator") return;
   if (!(await isAdmin(BigInt(upd.from.id)))) return;
-  const kb = categoryKeyboard(await categories(true), (c) => `lc:${c.id}:${chatId}`);
+  const kb = categoryKeyboard(await categories(true), (c) => `lc:${c.id}:${chatId}`, `lcn:${chatId}`);
   await ctx.api
     .sendMessage(upd.from.id, `📢 Bot «${escapeHtml(title)}» kanaliga admin qilindi.\n\nBu kanalga qaysi bo'lim zakazlari tushsin?`, {
       parse_mode: "HTML",

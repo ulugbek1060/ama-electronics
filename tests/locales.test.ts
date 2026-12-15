@@ -18,7 +18,7 @@ describe("tarjima fayllari", () => {
   it("har bir kalit tarjima qilinadi (fluent xatosiz)", () => {
     for (const lang of LANGS) {
       for (const key of keys("uz")) {
-        const out = t(lang, key, { id: 1, category: "c", product: "p", phone: "p", client: "c", userId: "1", seller: "s", limit: 5, word: "w", title: "t", rules: "r", names: "n" });
+        const out = t(lang, key, { id: 1, category: "c", product: "p", phone: "p", client: "c", userId: "1", seller: "s", limit: 5, word: "w", title: "t", rules: "r", names: "n", amount: "1", months: "3", monthly: "1", total: "1", markup: "1", percent: "10", min: "1", max: "1", table: "x" });
         expect(out, `${lang}:${key}`).not.toBe(key);
         expect(out, `${lang}:${key}`).not.toMatch(/\{\s*\$/);
       }

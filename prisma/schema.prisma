@@ -26,6 +26,7 @@ model User {
   takenOrders  Order[]       @relation("SellerOrders")
   joinRequests JoinRequest[]
   contacts     OrderContact[]
+  nasiyaOrders NasiyaOrder[]
   state        UserState?
   admin        Admin?
 
@@ -214,4 +215,51 @@ model Broadcast {
 
   @@index([createdAt])
   @@map("broadcasts")
+}
+
+// ───────────── Nasiya (bo'lib to'lash) ─────────────
+// Yoqish/o'chirish va kanal — settings jadvalida (nasiya_enabled, nasiya_channel_*)
+
+/// Nasiya shartlari — mijozga tartib raqami bilan ko'rsatiladi
+model NasiyaCondition {
+  id        Int      @id @default(autoincrement())
+  text      String
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([sortOrder])
+  @@map("nasiya_conditions")
+}
+
+/// Nasiya muddati: necha oy va shu muddat uchun ustama foiz (umumiy narxga)
+model NasiyaPlan {
+  id       Int     @id @default(autoincrement())
+  months   Int     @unique
+  percent  Float
+  isActive Boolean @default(true) @map("is_active")
+
+  @@map("nasiya_plans")
+}
+
+/// Mijoz tasdiqlagan nasiya zakazi (hisob-kitob shu paytdagi foiz bilan saqlanadi)
+model NasiyaOrder {
+  id               Int      @id @default(autoincrement())
+  userId           BigInt   @map("user_id")
+  product          String
+  phone            String
+  amount           BigInt // tovar narxi, so'm
+  months           Int
+  percent          Float
+  total            BigInt // ustama bilan jami
+  monthly          BigInt // oylik to'lov
+  status           String   @default("new") // new | cancelled | failed
+  channelChatId    BigInt?  @map("channel_chat_id")
+  channelMessageId Int?     @map("channel_message_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("nasiya_orders")
 }

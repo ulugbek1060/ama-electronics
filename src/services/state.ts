@@ -2,9 +2,15 @@ import { prisma } from "../db.ts";
 
 /** Mijoz qaysi qadamda turgani (bot qayta ishga tushsa ham saqlanadi). */
 export type State =
-  | { step: "phone"; data: { categoryId?: number } } // telefon kutilmoqda, keyin shu bo'limga o'tiladi
+  | { step: "phone"; data: { categoryId?: number; next?: "nasiya" } } // telefon kutilmoqda, keyin shu bo'limga (yoki nasiyaga) o'tiladi
   | { step: "product"; data: { categoryId: number } } // mahsulot nomi kutilmoqda
-  | { step: "confirm"; data: { categoryId: number; product: string } };
+  | { step: "confirm"; data: { categoryId: number; product: string } }
+  // Nasiya: shartlar → tovar nomi → narx → muddat → tasdiqlash
+  | { step: "n_terms"; data: Record<string, never> }
+  | { step: "n_product"; data: Record<string, never> }
+  | { step: "n_amount"; data: { product: string } }
+  | { step: "n_term"; data: { product: string; amount: number } }
+  | { step: "n_confirm"; data: { product: string; amount: number; months: number; percent: number } };
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 

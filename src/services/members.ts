@@ -1,5 +1,6 @@
 import type { ChatMemberUpdated } from "grammy/types";
 import { prisma } from "../db.ts";
+import { isNasiyaChannel } from "./nasiya.ts";
 
 /** Telegram holatidan: odam hozir kanal ichidami. */
 export function isInside(m: ChatMemberUpdated["new_chat_member"]): boolean {
@@ -16,7 +17,7 @@ export type MemberEventKind = "join" | "leave" | "kick";
  */
 export async function recordChatMember(upd: ChatMemberUpdated): Promise<MemberEventKind | null> {
   const chatId = BigInt(upd.chat.id);
-  if (!(await prisma.group.count({ where: { chatId } }))) return null;
+  if (!(await prisma.group.count({ where: { chatId } })) && !(await isNasiyaChannel(chatId))) return null;
 
   const u = upd.new_chat_member.user;
   if (u.is_bot) return null;

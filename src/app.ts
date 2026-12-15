@@ -8,6 +8,7 @@ import type { Ctx } from "./context.ts";
 import { adminHandlers } from "./handlers/admin/panel.ts";
 import { clientHandlers, showMainMenu } from "./handlers/client.ts";
 import { groupHandlers } from "./handlers/group.ts";
+import { nasiyaHandlers } from "./handlers/nasiya.ts";
 import { isLang, t, type Lang } from "./i18n.ts";
 import { logger } from "./logger.ts";
 import { isAdmin, touchUser } from "./services/users.ts";
@@ -83,6 +84,7 @@ export function createBot(token: string, opts: { redis?: Redis | null; botConfig
 
   bot.use(groupHandlers);
   bot.use(adminHandlers);
+  bot.use(nasiyaHandlers);
   bot.use(clientHandlers);
 
   // Hech kim ushlamagan narsalar
