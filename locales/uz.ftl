@@ -15,8 +15,8 @@ main-title =
 
     ✅ Bepul  ·  ⚡ Tez  ·  🤝 Sotuvchi bilan to'g'ridan-to'g'ri
 
-    Boshlash uchun pastdagi <b>🛒 Zakaz berish</b> tugmasini bosing 👇
-btn-order = 🛒 Zakaz berish
+    Boshlash uchun pastdagi <b>🏷 Price (narx)</b> tugmasini bosing 👇
+btn-order = 🏷 Price (narx)
 btn-my = 📋 Mening zakazlarim
 btn-settings = ⚙️ Sozlamalar
 btn-back = ⬅️ Orqaga
@@ -128,11 +128,35 @@ contact-updated = Tugma yangilandi — «📞 Mijoz bilan bog'lanish» ni qayta 
 btn-open-client = 👤 Mijoz profilini ochish
 
 ## Nasiya (bo'lib to'lash)
-btn-nasiya = 💳 Nasiya
+btn-nasiya = 💳 Rasrochka (nasiya savdo)
 nasiya-off = 💳 Nasiya xizmati hozircha mavjud emas. Keyinroq urinib ko'ring.
-nasiya-terms-title = 💳 <b>Nasiya (bo'lib to'lash) shartlari</b>
-nasiya-terms-footer = Shartlarga rozi bo'lsangiz, «✅ Roziman» tugmasini bosing.
+nasiya-terms-title = 💳 <b>Rasrochka (nasiya savdo)</b>
+nasiya-terms-footer =
+    🧮 O'z tovaringiz uchun «Kalkulyator»da hisoblab ko'ring.
+    Shartlarga rozi bo'lsangiz, «✅ Roziman» tugmasini bosing.
 btn-nasiya-agree = ✅ Roziman, davom etish
+nasiya-terms-subtitle = 📋 <b>Shartlar:</b>
+nasiya-examples-title = 📊 <b>Taxminiy hisob-kitob (misol):</b>
+nasiya-example-item = 📦 <b>{ $name }</b> — { $price } so'm
+nasiya-intro-footer =
+    🧮 O'z tovaringiz uchun «Kalkulyator»da hisoblab ko'ring.
+    Ariza berish uchun «📝 Ariza berish» tugmasini bosing.
+btn-nasiya-apply = 📝 Ariza berish
+btn-nasiya-calc = 🧮 Kalkulyator
+nasiya-calc-ask =
+    🧮 <b>Nasiya kalkulyatori</b>
+
+    💰 Tovar narxini so'mda yozing — har bir muddat bo'yicha oylik to'lovni hisoblab beraman.
+    Masalan: 5 000 000 yoki 5 mln
+nasiya-calc-title = 🧮 <b>Kalkulyator</b> · narxi <b>{ $amount } so'm</b>
+nasiya-calc-pick = 📅 To'lov jadvalini ko'rish uchun muddatni tanlang 👇
+nasiya-calc-plan =
+    🗓 <b>{ $months } oylik to'lov jadvali</b>
+    📈 Ustama: { $percent }% — { $markup } so'm
+    💵 Jami: <b>{ $total } so'm</b>
+nasiya-calc-row = { $n }-oy — { $sum } so'm
+nasiya-calc-note = ℹ️ Hisob taxminiy. Aniq shartlarni sotuvchi tasdiqlaydi.
+btn-nasiya-calc-apply = 📝 Shu hisob bilan ariza berish
 nasiya-ask-product =
     💳 <b>Nasiya</b>
 

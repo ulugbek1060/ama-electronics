@@ -368,13 +368,14 @@ priv.on("message:contact", async (ctx, next) => {
 });
 
 /** Pastki menyu tugmalari — til almashtirilgan bo'lsa ham har uchala tildagi yozuv tushuniladi. */
-const menuLabel = (key: string) => new Set(LANGS.map((l) => t(l, key)));
+const menuLabel = (key: string, ...legacy: string[]) => new Set([...LANGS.map((l) => t(l, key)), ...legacy]);
+/** Oldingi yozuvlar: /start bosmagan mijozlarning eski pastki menyusi ham ishlaydi. */
 const MENU = {
-  order: menuLabel("btn-order"),
+  order: menuLabel("btn-order", "🛒 Zakaz berish", "🛒 Заказ бериш", "🛒 Оставить заказ"),
   my: menuLabel("btn-my"),
   settings: menuLabel("btn-settings"),
   support: menuLabel("btn-support"),
-  nasiya: menuLabel("btn-nasiya"),
+  nasiya: menuLabel("btn-nasiya", "💳 Nasiya", "💳 Насия", "💳 Рассрочка"),
 };
 
 priv.on("message:text", async (ctx, next) => {

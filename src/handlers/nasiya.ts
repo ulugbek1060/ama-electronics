@@ -3,6 +3,7 @@
  * 1) «💳 Nasiya»  2) shartlar (tartib raqami bilan) → «Roziman»  3) tovar nomi  4) narxi (so'm)
  * 5) muddat (har bir oy uchun admin belgilagan foiz)  6) hisob-kitob → tasdiqlash / bekor qilish
  * 7) tasdiqlangan ariza nasiya kanaliga yuboriladi
+ * Kalkulyator (shartlar ekranidan): narx → muddat → oyma-oy jadval → xohlasa shu hisob bilan ariza (faqat tovar nomi so'raladi).
  */
 import { Composer, InlineKeyboard, Keyboard } from "grammy";
 import type { Ctx } from "../context.ts";
@@ -18,15 +19,18 @@ import {
   fmtSum,
   isNasiyaDuplicate,
   listConditions,
+  listExamples,
   listPlans,
   nasiyaAvailability,
   nasiyaConfig,
   NasiyaChannelError,
   parseAmount,
   PRODUCT_MAX,
+  nasiyaSchedule,
   sendNasiyaToChannel,
 } from "../services/nasiya.ts";
 import { getNumberSetting, getSetting } from "../services/settings.ts";
+import type { NasiyaPlan } from "../generated/prisma/client.ts";
 import { clearState, getState, setState, type State } from "../services/state.ts";
 import { notifyAdmins } from "../services/users.ts";
 
@@ -59,20 +63,93 @@ export async function startNasiya(ctx: Ctx): Promise<void> {
     return;
   }
 
-  const conditions = await listConditions();
-  if (!conditions.length) return askProduct(ctx);
+  const [conditions, examples, plans] = await Promise.all([listConditions(), listExamples(), listPlans()]);
   await setState(ctx.dbUser.id, { step: "n_terms", data: {} });
-  const lines = [ctx.t("nasiya-terms-title"), ""];
-  conditions.forEach((c, i) => lines.push(`<b>${i + 1}.</b> ${escapeHtml(c.text)}`));
-  lines.push("", ctx.t("nasiya-terms-footer"));
-  await render(ctx, lines.join("\n"), navRow(ctx, new InlineKeyboard().text(ctx.t("btn-nasiya-agree"), "n:ok").row()));
+  const lines = [ctx.t("nasiya-terms-title")];
+  if (conditions.length) {
+    lines.push("", ctx.t("nasiya-terms-subtitle"));
+    conditions.forEach((c, i) => lines.push(`<b>${i + 1}.</b> ${escapeHtml(c.text)}`));
+  }
+  if (examples.length && plans.length) {
+    lines.push("", ctx.t("nasiya-examples-title"));
+    for (const ex of examples) {
+      lines.push("", ctx.t("nasiya-example-item", { name: escapeHtml(ex.name), price: fmtSum(ex.price) }));
+      lines.push(termTable(ctx, plans, ex.price));
+    }
+  }
+  lines.push("", ctx.t(conditions.length ? "nasiya-terms-footer" : "nasiya-intro-footer"));
+  const kb = new InlineKeyboard()
+    .text(ctx.t(conditions.length ? "btn-nasiya-agree" : "btn-nasiya-apply"), "n:ok")
+    .row()
+    .text(ctx.t("btn-nasiya-calc"), "n:c")
+    .row();
+  await render(ctx, lines.join("\n"), navRow(ctx, kb));
+}
+
+/** «▫️ 3 oy — oyiga 1 650 000 so'm» qatorlari. */
+function termTable(ctx: Ctx, plans: NasiyaPlan[], amount: number): string {
+  return plans
+    .map((p) => ctx.t("nasiya-term-line", { months: String(p.months), monthly: fmtSum(calcNasiya(amount, p.percent, p.months).monthly) }))
+    .join("\n");
+}
+
+/** Muddat tugmalari (3 tadan qatorda); tanlangani ✅ bilan. */
+function termButtons(ctx: Ctx, kb: InlineKeyboard, plans: NasiyaPlan[], prefix: string, selected?: number): InlineKeyboard {
+  plans.forEach((p, i) => {
+    const label = ctx.t("btn-nasiya-term", { months: String(p.months) });
+    kb.text(p.months === selected ? `✅ ${label.replace(/^\S+\s/, "")}` : label, `${prefix}${p.months}`);
+    if (i % 3 === 2) kb.row();
+  });
+  if (plans.length % 3) kb.row();
+  return kb;
+}
+
+// ───────────── Kalkulyator ─────────────
+
+async function askCalcAmount(ctx: Ctx): Promise<void> {
+  await setState(ctx.dbUser.id, { step: "n_calc", data: {} });
+  await render(ctx, ctx.t("nasiya-calc-ask"), home(ctx, "n"));
+}
+
+/** Narx kiritilgan: barcha muddatlar bo'yicha oylik to'lov; muddat tanlansa — oyma-oy jadval. */
+async function showCalc(ctx: Ctx, amount: number, months?: number): Promise<void> {
+  const plans = await listPlans();
+  if (!plans.length) {
+    await clearState(ctx.dbUser.id);
+    return void (await render(ctx, ctx.t("nasiya-off"), home(ctx)));
+  }
+  const plan = months ? plans.find((p) => p.months === months) : undefined;
+  await setState(ctx.dbUser.id, { step: "n_calc_term", data: plan ? { amount, months: plan.months } : { amount } });
+  const lines = [ctx.t("nasiya-calc-title", { amount: fmtSum(amount) }), "", termTable(ctx, plans, amount)];
+  if (plan) {
+    const c = calcNasiya(amount, plan.percent, plan.months);
+    lines.push(
+      "",
+      ctx.t("nasiya-calc-plan", {
+        months: String(plan.months),
+        percent: fmtPercent(plan.percent),
+        markup: fmtSum(c.markup),
+        total: fmtSum(c.total),
+      }),
+    );
+    nasiyaSchedule(amount, plan.percent, plan.months).forEach((pay, i) =>
+      lines.push(ctx.t("nasiya-calc-row", { n: String(i + 1), sum: fmtSum(pay) })),
+    );
+    lines.push("", ctx.t("nasiya-calc-note"));
+  } else {
+    lines.push("", ctx.t("nasiya-calc-pick"));
+  }
+  const kb = termButtons(ctx, new InlineKeyboard(), plans, "n:ct:", plan?.months);
+  if (plan) kb.text(ctx.t("btn-nasiya-calc-apply"), "n:cy").row();
+  kb.text(ctx.t("btn-nasiya-change-amount"), "n:c").row();
+  await render(ctx, lines.join("\n"), navRow(ctx, kb, "n"));
 }
 
 // ───────────── 3. Tovar nomi ─────────────
 
-async function askProduct(ctx: Ctx): Promise<void> {
-  await setState(ctx.dbUser.id, { step: "n_product", data: {} });
-  await render(ctx, ctx.t("nasiya-ask-product"), home(ctx));
+async function askProduct(ctx: Ctx, preset: { amount: number; months: number } | null = null): Promise<void> {
+  await setState(ctx.dbUser.id, { step: "n_product", data: preset ?? {} });
+  await render(ctx, ctx.t("nasiya-ask-product"), home(ctx, preset ? "n:cb" : undefined));
 }
 
 // ───────────── 4. Narx ─────────────
@@ -100,15 +177,8 @@ async function showTerms(ctx: Ctx, product: string, amount: number): Promise<voi
     return void (await render(ctx, ctx.t("nasiya-off"), home(ctx)));
   }
   await setState(ctx.dbUser.id, { step: "n_term", data: { product, amount } });
-  const table = plans
-    .map((p) => ctx.t("nasiya-term-line", { months: String(p.months), monthly: fmtSum(calcNasiya(amount, p.percent, p.months).monthly) }))
-    .join("\n");
-  const kb = new InlineKeyboard();
-  plans.forEach((p, i) => {
-    kb.text(ctx.t("btn-nasiya-term", { months: String(p.months) }), `n:t:${p.months}`);
-    if (i % 3 === 2) kb.row();
-  });
-  if (plans.length % 3) kb.row();
+  const table = termTable(ctx, plans, amount);
+  const kb = termButtons(ctx, new InlineKeyboard(), plans, "n:t:");
   kb.text(ctx.t("btn-nasiya-change-amount"), "n:a").row();
   navRow(ctx, kb);
   await render(ctx, ctx.t("nasiya-choose-term", { product: escapeHtml(product), amount: fmtSum(amount), table }), kb);
@@ -150,6 +220,51 @@ priv.callbackQuery("n:ok", async (ctx) => {
   const s = await getState(ctx.dbUser.id);
   if (s?.step !== "n_terms") return startNasiya(ctx);
   await askProduct(ctx);
+});
+
+priv.callbackQuery("n:c", async (ctx) => {
+  await ack(ctx);
+  const s = await getState(ctx.dbUser.id);
+  if (!s?.step.startsWith("n_")) return startNasiya(ctx);
+  await askCalcAmount(ctx);
+});
+
+priv.callbackQuery(/^n:ct:(\d+)$/, async (ctx) => {
+  const s = await getState(ctx.dbUser.id);
+  if (s?.step !== "n_calc_term") {
+    await ack(ctx);
+    return startNasiya(ctx);
+  }
+  const months = Number(ctx.match[1]);
+  if (!(await activePlan(months))) {
+    await ack(ctx, ctx.t("nasiya-plan-changed"), true);
+    return showCalc(ctx, s.data.amount);
+  }
+  await ack(ctx);
+  await showCalc(ctx, s.data.amount, months);
+});
+
+/** Kalkulyatordagi hisob bilan ariza: narx chegarasi tekshiriladi, keyin faqat tovar nomi so'raladi. */
+priv.callbackQuery("n:cy", async (ctx) => {
+  const s = await getState(ctx.dbUser.id);
+  if (s?.step !== "n_calc_term" || !s.data.months) {
+    await ack(ctx);
+    return startNasiya(ctx);
+  }
+  const reason = await blockedReason(ctx);
+  if (reason) return ack(ctx, reason, true);
+  const err = await amountError(ctx, s.data.amount);
+  if (err) return ack(ctx, err, true);
+  await ack(ctx);
+  await askProduct(ctx, { amount: s.data.amount, months: s.data.months });
+});
+
+/** Tovar nomi bosqichidan kalkulyator jadvaliga qaytish. */
+priv.callbackQuery("n:cb", async (ctx) => {
+  await ack(ctx);
+  const s = await getState(ctx.dbUser.id);
+  if (s?.step !== "n_product" || !s.data.amount) return startNasiya(ctx);
+  await showCalc(ctx, s.data.amount, s.data.months);
 });
 
 /** Narx bosqichidan orqaga — tovar nomini qayta yozish. */
@@ -265,7 +380,25 @@ export async function handleNasiyaText(ctx: Ctx, s: State, text: string): Promis
         await ctx.reply(ctx.t("order-bad-word", { word: bad }));
         return true;
       }
+      const { amount, months } = s.data;
+      if (amount && months) {
+        // kalkulyatordan: narx va muddat tanlangan — darhol hisob-kitob va tasdiqlash
+        const plan = await activePlan(months);
+        if (plan) await showSummary(ctx, text, amount, plan.months, plan.percent);
+        else await showTerms(ctx, text, amount);
+        return true;
+      }
       await askAmount(ctx, text);
+      return true;
+    }
+    case "n_calc":
+    case "n_calc_term": {
+      const amount = parseAmount(text);
+      if (amount === null) {
+        await ctx.reply(ctx.t("nasiya-amount-invalid"));
+        return true;
+      }
+      await showCalc(ctx, amount, s.step === "n_calc_term" ? s.data.months : undefined);
       return true;
     }
     case "n_amount":

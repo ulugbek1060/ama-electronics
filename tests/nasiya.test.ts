@@ -17,6 +17,17 @@ describe("nasiya hisob-kitobi", () => {
     expect(n.calcNasiya(999_999, 0, 12)).toEqual({ markup: 0, total: 999_999, monthly: 83_334 });
   });
 
+  it("oyma-oy jadval: yig'indisi jamiga teng, birinchi oylar = oylik to'lov", () => {
+    expect(n.nasiyaSchedule(1_000_000, 10, 3)).toEqual([366_667, 366_667, 366_666]);
+    expect(n.nasiyaSchedule(5_000_000, 20, 6)).toEqual(Array(6).fill(1_000_000));
+    for (const [a, p, m] of [[999_999, 7.5, 7], [12_345_678, 33.33, 60], [10, 0, 4]] as const) {
+      const s = n.nasiyaSchedule(a, p, m);
+      expect(s).toHaveLength(m);
+      expect(s.reduce((x, y) => x + y, 0)).toBe(n.calcNasiya(a, p, m).total);
+      expect(s[0]).toBe(n.calcNasiya(a, p, m).monthly);
+    }
+  });
+
   it("mijoz yozgan narxni tushunadi", () => {
     for (const [input, out] of [
       ["5000000", 5_000_000],

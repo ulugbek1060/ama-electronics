@@ -34,14 +34,18 @@ import {
   calcNasiya,
   clearNasiyaChannel,
   CONDITION_MAX,
+  EXAMPLE_NAME_MAX,
+  EXAMPLES_MAX,
   fmtPercent,
   fmtSum,
   listConditions,
+  listExamples,
   listPlans,
   MONTHS_MAX,
   nasiyaAvailability,
   nasiyaConfig,
   PERCENT_MAX,
+  saveExamples,
   setNasiyaEnabled,
   setNasiyaLimits,
 } from "../services/nasiya.ts";
@@ -986,13 +990,15 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     ]);
 
   app.get("/nasiya", async (c) => {
-    const [cfg, avail, conditions, plans, count] = await Promise.all([
+    const [cfg, avail, conditions, plans, count, examples] = await Promise.all([
       nasiyaConfig(),
       nasiyaAvailability(),
       listConditions(),
       listPlans(true),
       prisma.nasiyaOrder.count(),
+      listExamples(),
     ]);
+    const activePlans = plans.filter((p) => p.isActive);
     const ch = cfg.channel;
     const warnings: string[] = [];
     if (!ch) warnings.push("Nasiya kanali ulanmagan — arizalar yuboriladigan joy yo'q.");
@@ -1016,12 +1022,12 @@ export function createPanel({ api, botUsername }: Deps): Hono {
                 ${cfg.enabled ? html`<span class="tag green">${icon("checkCircle", 13)}Yoqilgan</span>` : html`<span class="tag">${icon("xCircle", 13)}O'chirilgan</span>`}
                 <form method="post" action="/nasiya/toggle" class="inline">
                   ${cfg.enabled
-                    ? html`<button class="danger" onclick="return confirm('Nasiya o\\'chirilsinmi? Mijozlar botda «💳 Nasiya» tugmasini ko\\'rmaydi.')">${icon("eyeOff")}O'chirish</button>`
+                    ? html`<button class="danger" onclick="return confirm('Nasiya o\\'chirilsinmi? Mijozlar botda «💳 Rasrochka (nasiya savdo)» tugmasini ko\\'rmaydi.')">${icon("eyeOff")}O'chirish</button>`
                     : html`<button class="primary">${icon("eye")}Yoqish</button>`}
                 </form>
               </div>
               <p class="small ${avail === "ok" ? "" : "muted"}">${avail === "ok"
-                ? "✅ Mijozlar botda «💳 Nasiya» tugmasini ko'radi."
+                ? "✅ Mijozlar botda «💳 Rasrochka (nasiya savdo)» tugmasini ko'radi."
                 : cfg.enabled
                   ? "⚠️ Yoqilgan, lekin quyidagilar tuzatilmaguncha mijozlarga ko'rinmaydi."
                   : "Mijozlarga ko'rinmaydi."}</p>
@@ -1085,9 +1091,38 @@ export function createPanel({ api, botUsername }: Deps): Hono {
 
         <div style="height:14px"></div>
         ${panel(
+          "package",
+          "Namuna tovarlar (taxminiy hisob)",
+          html`<p class="small muted">Shartlardan keyin mijozga shu tovarlar faol muddatlar bo'yicha oylik to'lovi bilan ko'rsatiladi (ko'pi bilan ${EXAMPLES_MAX} ta, tavsiya — 2 ta). Hammasini o'chirsangiz, namuna ko'rsatilmaydi. Mijoz o'z narxini «🧮 Kalkulyator»da hisoblaydi.</p>
+          ${examples.map(
+            (x, i) => html`<div class="row" style="flex-wrap:nowrap;align-items:center;margin:8px 0">
+              <b style="min-width:24px">${i + 1}.</b>
+              <form method="post" action="/nasiya/examples/${i}" class="row" style="flex:1;flex-wrap:nowrap;gap:6px">
+                <input name="name" value="${x.name}" maxlength="${EXAMPLE_NAME_MAX}" required style="flex:1;min-width:120px">
+                <input name="price" value="${fmtSum(x.price)}" inputmode="numeric" required style="width:150px"> so'm
+                <button title="Saqlash">${icon("checkCircle")}Saqlash</button>
+              </form>
+              <form method="post" action="/nasiya/examples/${i}/delete" class="inline"><button class="danger icon-only" title="O'chirish" aria-label="O'chirish" onclick="return confirm('Namuna o\\'chirilsinmi?')">${icon("trash")}</button></form>
+            </div>
+            ${activePlans.length
+              ? html`<div class="small muted" style="margin:0 0 8px 30px">${activePlans.map((p, k) => html`${k ? " · " : ""}${p.months} oy — <b>${fmtSum(calcNasiya(x.price, p.percent, p.months).monthly)}</b>`)} so'm/oy</div>`
+              : ""}`,
+          )}
+          ${examples.length ? "" : html`<div class="empty">Namuna yo'q</div>`}
+          ${examples.length < EXAMPLES_MAX
+            ? html`<form method="post" action="/nasiya/examples" class="row" style="margin-top:12px">
+                <input name="name" maxlength="${EXAMPLE_NAME_MAX}" placeholder="Tovar, masalan iPhone 15 128GB" required style="flex:1;min-width:200px">
+                <input name="price" inputmode="numeric" placeholder="Narx, masalan 10 000 000" required style="width:190px">
+                <button class="primary">${icon("plus")}Namuna qo'shish</button>
+              </form>`
+            : ""}`,
+        )}
+
+        <div style="height:14px"></div>
+        ${panel(
           "info",
           "Nasiya shartlari",
-          html`<p class="small muted">Mijoz «💳 Nasiya» ni bosganda shartlar shu tartibda, raqamlangan holda ko'rsatiladi va u «✅ Roziman» ni bosadi.</p>
+          html`<p class="small muted">Mijoz «💳 Rasrochka (nasiya savdo)» ni bosganda shartlar shu tartibda, raqamlangan holda ko'rsatiladi va u «✅ Roziman» ni bosadi.</p>
           ${conditions.map(
             (x, i) => html`<div class="row" style="flex-wrap:nowrap;align-items:flex-start;margin:8px 0">
               <b style="min-width:24px;padding-top:8px">${i + 1}.</b>
@@ -1116,7 +1151,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     await setNasiyaEnabled(!cfg.enabled);
     if (cfg.enabled) return back(c, "/nasiya", "Nasiya o'chirildi — mijozlarga ko'rinmaydi");
     const avail = await nasiyaAvailability();
-    if (avail === "ok") return back(c, "/nasiya", "Nasiya yoqildi — mijozlar botda «💳 Nasiya» tugmasini ko'radi");
+    if (avail === "ok") return back(c, "/nasiya", "Nasiya yoqildi — mijozlar botda «💳 Rasrochka (nasiya savdo)» tugmasini ko'radi");
     return back(c, "/nasiya", "Yoqildi, lekin kanal yoki faol muddat yo'qligi sababli mijozlarga hali ko'rinmaydi", "err");
   });
 
@@ -1168,6 +1203,44 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     if (!p) return back(c, "/nasiya", "Topilmadi", "err");
     await prisma.nasiyaPlan.delete({ where: { id: p.id } });
     return back(c, "/nasiya", `${p.months} oylik muddat o'chirib tashlandi`);
+  });
+
+  // Namuna tovarlar
+  const exampleFields = (body: Record<string, unknown>) => {
+    const name = str(body.name).replace(/\s+/g, " ");
+    const price = sumField(body.price);
+    if (!name || name.length > EXAMPLE_NAME_MAX) return { err: `Tovar nomi 1–${EXAMPLE_NAME_MAX} belgi bo'lsin` };
+    if (!price) return { err: "Narxni so'mda, raqamlarda yozing (masalan 10 000 000)" };
+    return { ex: { name, price } };
+  };
+
+  app.post("/nasiya/examples", async (c) => {
+    const r = exampleFields(await c.req.parseBody());
+    if (!r.ex) return back(c, "/nasiya", r.err!, "err");
+    const list = await listExamples();
+    if (list.length >= EXAMPLES_MAX) return back(c, "/nasiya", `Ko'pi bilan ${EXAMPLES_MAX} ta namuna`, "err");
+    await saveExamples([...list, r.ex]);
+    return back(c, "/nasiya", "Namuna qo'shildi");
+  });
+
+  app.post("/nasiya/examples/:i{[0-9]+}", async (c) => {
+    const i = Number(c.req.param("i"));
+    const list = await listExamples();
+    if (!list[i]) return back(c, "/nasiya", "Topilmadi", "err");
+    const r = exampleFields(await c.req.parseBody());
+    if (!r.ex) return back(c, "/nasiya", r.err!, "err");
+    list[i] = r.ex;
+    await saveExamples(list);
+    return back(c, "/nasiya", "Namuna saqlandi");
+  });
+
+  app.post("/nasiya/examples/:i{[0-9]+}/delete", async (c) => {
+    const i = Number(c.req.param("i"));
+    const list = await listExamples();
+    if (!list[i]) return back(c, "/nasiya", "Topilmadi", "err");
+    list.splice(i, 1);
+    await saveExamples(list);
+    return back(c, "/nasiya", "Namuna o'chirildi");
   });
 
   // Shartlar

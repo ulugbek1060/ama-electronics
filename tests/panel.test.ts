@@ -297,6 +297,24 @@ describe.skipIf(!DB)("web panel", () => {
     await post(`/nasiya/conditions/${c1.id}/delete`, {});
     expect(await prisma.nasiyaCondition.count()).toBe(1);
 
+    // namuna tovarlar: standart 2 ta → tahrirlash, qo'shish, o'chirish
+    const { listExamples } = await import("../src/services/nasiya.ts");
+    page = await view("/nasiya");
+    expect(page).toContain("Namuna tovarlar");
+    expect(page).toContain("Samsung Galaxy A55");
+    expect(flashOf(await post("/nasiya/examples/0", { name: "Redmi 13", price: "abc" }))).toContain("err=");
+    await post("/nasiya/examples/0", { name: "  Redmi   13 ", price: "2 500 000" });
+    expect((await listExamples())[0]).toEqual({ name: "Redmi 13", price: 2_500_000 });
+    await post("/nasiya/examples", { name: "MacBook Air", price: "15000000" });
+    expect((await listExamples()).map((x) => x.name)).toEqual(["Redmi 13", "iPhone 15 128GB", "MacBook Air"]);
+    expect(flashOf(await post("/nasiya/examples", { name: "", price: "1" }))).toContain("err=");
+    expect(flashOf(await post("/nasiya/examples/9/delete", {}))).toContain("err=");
+    await post("/nasiya/examples/1/delete", {});
+    await post("/nasiya/examples/0/delete", {});
+    await post("/nasiya/examples/0/delete", {});
+    expect(await listExamples()).toEqual([]); // hammasi o'chirilsa — standartlar qaytmaydi
+    expect(await view("/nasiya")).toContain("Namuna yo'q");
+
     // summa chegarasi
     expect(flashOf(await post("/nasiya/limits", { min: "5 000 000", max: "1 000 000" }))).toContain("err=");
     expect(flashOf(await post("/nasiya/limits", { min: "abc", max: "" }))).toContain("err=");
@@ -311,7 +329,7 @@ describe.skipIf(!DB)("web panel", () => {
     await setNasiyaChannel({ chatId: -100777n, title: "Nasiya sotuvchilar", link: "https://t.me/+n" });
     expect(await nasiyaAvailability()).toBe("ok");
     page = await view("/nasiya");
-    expect(page).toContain("Mijozlar botda «💳 Nasiya» tugmasini ko'radi");
+    expect(page).toContain("Mijozlar botda «💳 Rasrochka (nasiya savdo)» tugmasini ko'radi");
     expect(page).toContain("Nasiya sotuvchilar");
     await post("/nasiya/channel/unlink", {});
     expect((await nasiyaConfig()).channel).toBeNull();

@@ -46,9 +46,14 @@ kirganlar avtomatik qabul qilinadi, ban qilinganlar rad etiladi.
 
 ## Nasiya (bo'lib to'lash)
 
-Mijoz «💳 Nasiya» ni bosadi → shartlarni o'qib «✅ Roziman» → tovar nomi → narxi (so'mda: `5 000 000`, `5 mln`)
+Bosh menyu tugmalari: «🏷 Price (narx)» (oddiy zakaz) va «💳 Rasrochka (nasiya savdo)».
+
+Mijoz «💳 Rasrochka (nasiya savdo)» ni bosadi → shartlar va ostida namuna tovarlarning taxminiy oylik to'lovlari → «✅ Roziman» → tovar nomi → narxi (so'mda: `5 000 000`, `5 mln`)
 → muddat (har bir muddat uchun oylik to'lov ko'rsatiladi) → hisob-kitob → «✅ Tasdiqlash» yoki «❌ Bekor qilish».
 Tasdiqlangan ariza **nasiya kanaliga** «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi.
+
+**🧮 Kalkulyator** (shartlar ekranida): mijoz narxni yozadi → barcha muddatlar bo'yicha oylik to'lov → muddatni tanlasa
+oyma-oy to'lov jadvali (1-oy, 2-oy, ...; yig'indisi jamiga aniq teng). «📝 Shu hisob bilan ariza berish» — faqat tovar nomi so'raladi.
 
 Hisob: **jami = narx + narx × foiz / 100**, **oylik = jami / oylar** (yuqoriga yaxlitlanadi). Ariza o'sha paytdagi foiz bilan saqlanadi.
 
@@ -56,8 +61,10 @@ Sozlash — web panel → **💳 Nasiya**:
 1. Nasiya kanalini ulash: botni kanalga admin qiling → bot yuborgan ro'yxatdan «💳 Nasiya zakazlari» (yoki kanalda `/link`).
 2. Muddatlar: oylar soni va foiz (masalan 3 oy — 10%, 6 oy — 20%); foizni o'zgartirish, vaqtincha o'chirish.
 3. Shartlar: matn, tartibi (↑/↓) — mijozga 1, 2, 3... raqamlari bilan ko'rinadi.
-4. Ixtiyoriy: eng kam / eng ko'p narx.
-5. «Yoqish». Tugma mijozlarga faqat yoqilgan, kanal ulangan va kamida bitta faol muddat bo'lsa ko'rinadi.
+4. Namuna tovarlar (ko'pi bilan 5, tavsiya 2): nom va narx — shartlardan keyin taxminiy hisob bilan ko'rsatiladi.
+   Boshida 2 ta standart namuna turadi; hammasini o'chirsangiz, namuna ko'rsatilmaydi.
+5. Ixtiyoriy: eng kam / eng ko'p narx.
+6. «Yoqish». Tugma mijozlarga faqat yoqilgan, kanal ulangan va kamida bitta faol muddat bo'lsa ko'rinadi.
 
 ## Admin panel — `/admin`
 

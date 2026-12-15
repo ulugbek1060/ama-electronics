@@ -7,7 +7,10 @@ export type State =
   | { step: "confirm"; data: { categoryId: number; product: string } }
   // Nasiya: shartlar → tovar nomi → narx → muddat → tasdiqlash
   | { step: "n_terms"; data: Record<string, never> }
-  | { step: "n_product"; data: Record<string, never> }
+  | { step: "n_product"; data: { amount?: number; months?: number } } // kalkulyatordan kelsa — narx va muddat tayyor
+  // Kalkulyator: narx → muddat → oyma-oy jadval (ariza berish ixtiyoriy)
+  | { step: "n_calc"; data: Record<string, never> }
+  | { step: "n_calc_term"; data: { amount: number; months?: number } }
   | { step: "n_amount"; data: { product: string } }
   | { step: "n_term"; data: { product: string; amount: number } }
   | { step: "n_confirm"; data: { product: string; amount: number; months: number; percent: number } };

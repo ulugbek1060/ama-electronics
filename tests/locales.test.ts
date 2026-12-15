@@ -18,7 +18,7 @@ describe("tarjima fayllari", () => {
   it("har bir kalit tarjima qilinadi (fluent xatosiz)", () => {
     for (const lang of LANGS) {
       for (const key of keys("uz")) {
-        const out = t(lang, key, { id: 1, category: "c", product: "p", phone: "p", client: "c", userId: "1", seller: "s", limit: 5, word: "w", title: "t", rules: "r", names: "n", amount: "1", months: "3", monthly: "1", total: "1", markup: "1", percent: "10", min: "1", max: "1", table: "x" });
+        const out = t(lang, key, { id: 1, category: "c", product: "p", phone: "p", client: "c", userId: "1", seller: "s", limit: 5, word: "w", title: "t", rules: "r", names: "n", amount: "1", months: "3", monthly: "1", total: "1", markup: "1", percent: "10", min: "1", max: "1", table: "x", name: "n", price: "1", n: "1", sum: "1" });
         expect(out, `${lang}:${key}`).not.toBe(key);
         expect(out, `${lang}:${key}`).not.toMatch(/\{\s*\$/);
       }
@@ -27,6 +27,7 @@ describe("tarjima fayllari", () => {
 
   it("o'zgaruvchi qo'yiladi", () => {
     expect(t("ru", "order-limit", { limit: 5 })).toBe("Сегодня вы уже оставили 5 заказов. Попробуйте завтра.");
-    expect(t("uz-Cyrl", "btn-order")).toBe("🛒 Заказ бериш");
+    expect(t("uz-Cyrl", "btn-order")).toBe("🏷 Price (нарх)");
+    expect(t("uz", "btn-nasiya")).toBe("💳 Rasrochka (nasiya savdo)");
   });
 });
