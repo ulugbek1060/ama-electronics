@@ -285,6 +285,72 @@ const CSS = `
   .progress span { display:block; height:100%; background:linear-gradient(90deg,#6366f1,#8b5cf6); }
   .bc-text { max-width:420px; white-space:pre-wrap; word-break:break-word; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 
+  /* ── O'ng tarafdan ochiladigan oyna (drawer) ── */
+  dialog.drawer { position:fixed; inset:0 0 0 auto; margin:0; width:min(580px,100vw); max-width:100vw; height:100dvh; max-height:100dvh; padding:0; border:0; border-left:1px solid var(--line); background:var(--card); color:var(--text); box-shadow:-16px 0 48px rgba(15,23,42,.22); }
+  dialog.drawer[open] { display:flex; animation:drawer-in .24s cubic-bezier(.2,.8,.2,1); }
+  dialog.drawer::backdrop { background:rgba(15,23,42,.45); backdrop-filter:blur(2px); }
+  @keyframes drawer-in { from { transform:translateX(100%); } to { transform:none; } }
+  @media (prefers-reduced-motion: reduce) { dialog.drawer[open] { animation:none; } }
+  .drawer > form { display:flex; flex-direction:column; width:100%; height:100%; margin:0; }
+  .drawer-h { display:flex; align-items:flex-start; gap:12px; padding:18px 22px; border-bottom:1px solid var(--line); }
+  .drawer-h h3 { margin:0; font-size:17px; letter-spacing:-.01em; }
+  .drawer-h p { margin:2px 0 0; color:var(--muted); font-size:13px; }
+  .drawer-h .x { margin-left:auto; }
+  .drawer-b { flex:1; overflow-y:auto; padding:20px 22px 28px; display:grid; gap:26px; align-content:start; }
+  .drawer-f { display:flex; justify-content:flex-end; gap:8px; padding:14px 22px; border-top:1px solid var(--line); background:var(--soft); }
+  .drawer-f .primary { padding:8px 16px; }
+  .fs { display:grid; gap:12px; }
+  .fs-t { display:flex; align-items:center; gap:10px; font-weight:600; font-size:14px; }
+  .fs-t .step { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; font-size:12px; font-weight:700; color:var(--accent); background:var(--accent-soft); flex:none; }
+  .fs-t .opt { margin-left:auto; font-size:11.5px; font-weight:500; color:var(--muted); background:var(--soft); border:1px solid var(--line); padding:1px 8px; border-radius:99px; }
+  .fs > .hint, .field .hint { font-size:12px; color:var(--muted); font-weight:400; }
+  .field { display:grid; gap:5px; font-size:13px; font-weight:500; }
+  .field input:not([type=checkbox]), .field textarea { width:100%; }
+  .req { color:var(--danger); }
+  .f2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .suffix { position:relative; display:block; }
+  .suffix input { width:100%; padding-right:46px; }
+  .suffix > span { position:absolute; right:10px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:12.5px; pointer-events:none; }
+  .plan-head, .plan-row { display:grid; grid-template-columns:104px 104px minmax(0,1fr) 34px; gap:8px; align-items:center; }
+  .plan-head { font-size:11.5px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:600; }
+  .plans { display:grid; gap:8px; }
+  .plan-row .ex { font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .plan-row .ex b { color:var(--text); }
+  .chips { display:inline-flex; gap:6px; flex-wrap:wrap; align-items:center; font-size:12.5px; color:var(--muted); }
+  .chips button { padding:3px 10px; border-radius:99px; font-size:12.5px; }
+  .conds { display:grid; gap:8px; counter-reset:cond; }
+  .cond-row { display:grid; grid-template-columns:22px minmax(0,1fr) 34px; gap:8px; align-items:start; }
+  .cond-row::before { counter-increment:cond; content:counter(cond) "."; font-weight:700; padding-top:8px; color:var(--muted); }
+  .cond-row textarea { min-height:44px; }
+  .switch { display:flex; gap:12px; align-items:flex-start; padding:12px; border:1px solid var(--line); border-radius:10px; cursor:pointer; background:var(--soft); }
+  .switch b { display:block; font-weight:600; font-size:13px; }
+  .switch .hint { display:block; margin-top:2px; font-size:12px; color:var(--muted); font-weight:400; }
+  input.tgl { appearance:none; flex:none; width:38px; height:22px; margin:0; padding:0; border:0; border-radius:99px; background:var(--line); position:relative; cursor:pointer; transition:background .15s; }
+  input.tgl::before { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s; }
+  input.tgl:checked { background:var(--accent); } input.tgl:checked::before { transform:translateX(16px); }
+  .form-err { display:none; } .form-err.on { display:flex; margin:0; }
+  @media (max-width: 560px) { .f2 { grid-template-columns:1fr; } .plan-head, .plan-row { grid-template-columns:1fr 1fr 34px; } .plan-row .ex, .plan-head .exh { display:none; } }
+
+  /* ── Nasiya kompaniyalari kartalari ── */
+  .co-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:14px; }
+  .co { display:flex; flex-direction:column; gap:14px; }
+  .co-h { display:flex; align-items:center; gap:12px; min-width:0; }
+  .co-h .av { border-radius:11px; width:42px; height:42px; font-size:14px; }
+  .co-h .nm { font-weight:700; font-size:15px; color:var(--text); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .co-h .ord { margin-left:auto; display:flex; gap:4px; }
+  .co-h .ord button { padding:4px 6px; }
+  .co-terms { display:flex; gap:6px; flex-wrap:wrap; }
+  .co-terms span { font-size:12px; font-weight:600; padding:3px 9px; border-radius:7px; background:var(--soft); border:1px solid var(--line); }
+  .co-meta { display:grid; gap:7px; font-size:13px; margin:0; }
+  .co-meta div { display:flex; justify-content:space-between; gap:10px; }
+  .co-meta dt { color:var(--muted); } .co-meta dd { margin:0; font-weight:500; text-align:right; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .co-warn { font-size:12.5px; color:var(--warn); display:grid; gap:2px; }
+  .co-f { display:flex; gap:8px; margin-top:auto; padding-top:12px; border-top:1px solid var(--line); }
+  .co-f .btn { flex:1; justify-content:center; }
+  .co-new { display:grid; place-items:center; text-align:center; gap:8px; min-height:220px; border:1.5px dashed var(--line); background:transparent; box-shadow:none; color:var(--muted); cursor:pointer; font:inherit; border-radius:12px; padding:16px; }
+  .co-new:hover { border-color:var(--accent); color:var(--accent); }
+  .co-new .chip { width:44px; height:44px; --c:var(--accent); }
+
   /* ── Kirish ── */
   .login-wrap { min-height:100vh; display:grid; place-items:center; background:radial-gradient(1200px 600px at 10% -10%,#e0e7ff,transparent),var(--bg); }
   .login { width:360px; padding:28px; }

@@ -51,7 +51,7 @@ import {
 import { startOfTashkentDay } from "../services/orders.ts";
 import { setBanned } from "../services/users.ts";
 import { icon, type IconName } from "./icons.ts";
-import { ago, flash, fmtDate, heading, kpi, memberEventBadge, memberEventIcon, page, panel, person, STATUS_LABEL, statusBadge, tabs } from "./layout.ts";
+import { ago, avatar, flash, fmtDate, heading, kpi, memberEventBadge, memberEventIcon, page, panel, person, STATUS_LABEL, statusBadge, tabs } from "./layout.ts";
 
 const COOKIE = "oga_panel";
 const SESSION_TTL = 7 * 24 * 3600; // soniya
@@ -1001,6 +1001,148 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     return w;
   };
   const companyNameField = (v: unknown) => str(v).replace(/\s+/g, " ");
+  const CONDITION_ERR = `Shart matni 1–${CONDITION_MAX} belgi bo'lsin`;
+  const conditionText = (v: unknown) => str(v).replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n");
+  const PERCENT_ERR = `Foiz 0 dan ${PERCENT_MAX} gacha son bo'lsin (masalan 12 yoki 12.5)`;
+
+  /** «Yangi kompaniya» — o'ng tarafdan ochiladigan oyna: barcha maydonlar bir joyda. */
+  const planRow = html`<div class="plan-row">
+      <label class="suffix"><input name="months" type="number" min="1" max="${MONTHS_MAX}" step="1" placeholder="6" aria-label="Oylar soni"><span>oy</span></label>
+      <label class="suffix"><input name="percent" inputmode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?" placeholder="20" aria-label="Ustama foiz"><span>%</span></label>
+      <div class="ex">—</div>
+      <button type="button" class="icon-only danger" data-remove title="Olib tashlash" aria-label="Olib tashlash">${icon("trash", 14)}</button>
+    </div>`;
+  const condRow = html`<div class="cond-row">
+      <textarea name="condition" maxlength="${CONDITION_MAX}" rows="2" placeholder="Masalan: Pasport va 18 yoshdan katta bo'lish shart"></textarea>
+      <button type="button" class="icon-only danger" data-remove title="Olib tashlash" aria-label="Olib tashlash">${icon("trash", 14)}</button>
+    </div>`;
+  const newCompanyDrawer = (c: Context) => {
+    const err = c.req.query("new") ? c.req.query("err") : undefined;
+    return html`<dialog class="drawer" id="new-company" aria-labelledby="nc-title">
+      <form method="post" action="/nasiya/companies" id="nc-form" novalidate>
+        <div class="drawer-h">
+          <span class="chip violet">${icon("handshake", 18)}</span>
+          <div><h3 id="nc-title">Yangi nasiya kompaniyasi</h3><p>Mijozlar uning takliflarini boshqa kompaniyalar bilan solishtiradi.</p></div>
+          <button type="button" class="icon-only x" data-close title="Yopish" aria-label="Yopish">${icon("xCircle", 18)}</button>
+        </div>
+        <div class="drawer-b">
+          <div class="flash err form-err ${err ? "on" : ""}" id="nc-err" role="alert">${icon("info")}<span>${err ?? ""}</span></div>
+
+          <section class="fs">
+            <div class="fs-t"><span class="step">1</span>Asosiy</div>
+            <label class="field"><span>Kompaniya nomi <span class="req" aria-hidden="true">*</span></span>
+              <input name="name" maxlength="${COMPANY_NAME_MAX}" placeholder="Masalan: Uzum Nasiya" autocomplete="off" required>
+              <span class="hint">Mijozga takliflar ro'yxatida va zakaz tasdiqlanayotganda shu nom ko'rinadi.</span></label>
+            <label class="switch"><input type="checkbox" class="tgl" name="active" value="1" checked>
+              <span><b>Darhol yoqilsin</b><span class="hint">Kanal ulangach mijozlarga avtomatik ko'rinadi. O'chirsangiz — keyin kompaniya sahifasida yoqasiz.</span></span></label>
+          </section>
+
+          <section class="fs">
+            <div class="fs-t"><span class="step">2</span>Muddatlar va foizlar <span class="req" aria-hidden="true">*</span></div>
+            <div class="hint">Ustama nasiyaga qolgan summaga bir marta qo'shiladi. <b>Foiz mijozga ko'rsatilmaydi</b> — u faqat oylik va jami to'lovni ko'radi. Misol: ${fmtSum(EXAMPLE)} so'mlik tovar, boshlang'ich to'lovsiz.</div>
+            <div class="plan-head"><span>Muddat</span><span>Foiz</span><span class="exh">Misol</span><span></span></div>
+            <div class="plans" id="nc-plans">${planRow}</div>
+            <div class="row" style="justify-content:space-between">
+              <button type="button" id="nc-add-plan">${icon("plus", 14)}Muddat qo'shish</button>
+              <span class="chips">Tez qo'shish: ${[3, 6, 9, 12, 18, 24].map((m) => html`<button type="button" data-months="${m}">${m} oy</button>`)}</span>
+            </div>
+          </section>
+
+          <section class="fs">
+            <div class="fs-t"><span class="step">3</span>Narx va boshlang'ich to'lov <span class="opt">ixtiyoriy</span></div>
+            <div class="f2">
+              <label class="field">Eng kam narx<span class="suffix"><input name="min" inputmode="numeric" placeholder="0"><span>so'm</span></span></label>
+              <label class="field">Eng ko'p narx<span class="suffix"><input name="max" inputmode="numeric" placeholder="0"><span>so'm</span></span></label>
+            </div>
+            <label class="field">Eng kam boshlang'ich to'lov<span class="suffix"><input name="down" inputmode="decimal" placeholder="0"><span>%</span></span>
+              <span class="hint">Narxdan foiz. 0 yoki bo'sh — chegara yo'q, boshlang'ich to'lovsiz ham mumkin. Shartga to'g'ri kelmasa, mijoz sababini ko'radi.</span></label>
+          </section>
+
+          <section class="fs">
+            <div class="fs-t"><span class="step">4</span>Shartlar <span class="opt">ixtiyoriy</span></div>
+            <div class="hint">Mijoz kompaniyani tanlaganda shu tartibda, raqamlangan holda ko'rinadi.</div>
+            <div class="conds" id="nc-conds"></div>
+            <div><button type="button" id="nc-add-cond">${icon("plus", 14)}Shart qo'shish</button></div>
+          </section>
+
+          <div class="note" style="margin:0">${icon("megaphone")}<span><b>Kanal</b> yaratilgandan keyin ulanadi: botni kompaniya kanaliga admin qiling — bot sizga ro'yxat yuboradi, «💳 Nasiya: <i>kompaniya nomi</i>» ni tanlang. Zakazlar shu kanalga tushadi.</span></div>
+        </div>
+        <div class="drawer-f">
+          <button type="button" data-close>Bekor qilish</button>
+          <button class="primary" id="nc-submit">${icon("plus")}Kompaniyani yaratish</button>
+        </div>
+      </form>
+      <template id="nc-plan-tpl">${planRow}</template>
+      <template id="nc-cond-tpl">${condRow}</template>
+    </dialog>
+    <script>
+      (() => {
+        const dlg = document.getElementById("new-company"), form = document.getElementById("nc-form");
+        const plans = document.getElementById("nc-plans"), conds = document.getElementById("nc-conds"), errBox = document.getElementById("nc-err");
+        const tpl = (id) => document.getElementById(id).content.firstElementChild.cloneNode(true);
+        const fmt = (n) => Math.ceil(n).toLocaleString("ru-RU");
+        const num = (v) => (v || "").trim().replace(",", ".");
+        const open = () => { dlg.showModal(); form.elements.name.focus(); };
+        document.querySelectorAll("[data-open-company]").forEach((b) => b.addEventListener("click", open));
+        dlg.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => dlg.close()));
+        dlg.addEventListener("mousedown", (e) => { if (e.target === dlg) dlg.close(); }); // fonga bosilsa yopiladi
+
+        const preview = (row) => {
+          const m = parseInt(row.querySelector("[name=months]").value, 10), p = num(row.querySelector("[name=percent]").value);
+          const ex = row.querySelector(".ex");
+          if (m > 0 && /^[0-9]+([.][0-9]{1,2})?$/.test(p)) {
+            const credit = ${EXAMPLE} + Math.round(${EXAMPLE} * Number(p) / 100);
+            ex.innerHTML = "oyiga <b>" + fmt(credit / m) + "</b> · jami " + fmt(credit);
+          } else ex.textContent = "—";
+        };
+        const sync = () => {
+          const rows = plans.querySelectorAll(".plan-row");
+          rows.forEach((r) => (r.querySelector("[data-remove]").disabled = rows.length === 1));
+        };
+        const addPlan = (months) => {
+          let row = months ? [...plans.querySelectorAll(".plan-row")].find((r) => !r.querySelector("[name=months]").value) : null;
+          if (!row) { row = tpl("nc-plan-tpl"); plans.appendChild(row); }
+          if (months) row.querySelector("[name=months]").value = months;
+          preview(row); sync();
+          row.querySelector(months ? "[name=percent]" : "[name=months]").focus();
+        };
+        document.getElementById("nc-add-plan").addEventListener("click", () => addPlan());
+        dlg.querySelectorAll("[data-months]").forEach((b) => b.addEventListener("click", () => addPlan(b.dataset.months)));
+        document.getElementById("nc-add-cond").addEventListener("click", () => {
+          const row = tpl("nc-cond-tpl"); conds.appendChild(row); row.querySelector("textarea").focus();
+        });
+        plans.addEventListener("input", (e) => { const r = e.target.closest(".plan-row"); if (r) preview(r); });
+        dlg.addEventListener("click", (e) => {
+          const rm = e.target.closest("[data-remove]");
+          if (rm && !rm.disabled) { rm.closest(".plan-row, .cond-row").remove(); sync(); }
+        });
+
+        const fail = (msg, el) => {
+          errBox.querySelector("span").textContent = msg; errBox.classList.add("on");
+          errBox.scrollIntoView({ block: "nearest" }); if (el) el.focus();
+        };
+        form.addEventListener("submit", (e) => {
+          errBox.classList.remove("on");
+          const name = form.elements.name;
+          if (!name.value.trim()) { e.preventDefault(); return fail("Kompaniya nomini yozing", name); }
+          const seen = new Set(); let count = 0;
+          for (const r of plans.querySelectorAll(".plan-row")) {
+            const mi = r.querySelector("[name=months]"), pi = r.querySelector("[name=percent]");
+            const m = mi.value.trim(), p = num(pi.value);
+            if (!m && !p) continue;
+            if (!/^[0-9]+$/.test(m) || +m < 1 || +m > ${MONTHS_MAX}) { e.preventDefault(); return fail("Oylar soni 1 dan ${MONTHS_MAX} gacha butun son bo'lsin", mi); }
+            if (!/^[0-9]+([.][0-9]{1,2})?$/.test(p) || +p > ${PERCENT_MAX}) { e.preventDefault(); return fail(m + " oy uchun foizni yozing (0 dan ${PERCENT_MAX} gacha, masalan 20 yoki 12.5)", pi); }
+            if (seen.has(+m)) { e.preventDefault(); return fail(m + " oylik muddat ikki marta yozilgan", mi); }
+            seen.add(+m); count++;
+          }
+          if (!count) { e.preventDefault(); return fail("Kamida bitta muddat va foiz kiriting", plans.querySelector("[name=months]")); }
+          document.getElementById("nc-submit").disabled = true;
+        });
+        sync();
+        if (new URLSearchParams(location.search).has("new")) open();
+      })();
+    </script>`;
+  };
 
   app.get("/nasiya", async (c) => {
     const [enabled, companies, count, perCompany] = await Promise.all([
@@ -1052,38 +1194,46 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         </div>
 
         <div style="height:14px"></div>
-        ${panel(
-          "handshake",
-          `Kompaniyalar (${companies.length})`,
-          html`<div class="scroll"><table>
-            <tr><th>Tartib</th><th>Kompaniya</th><th>Kanal</th><th>Muddatlar</th><th>Holat</th><th class="num">Arizalar</th><th></th></tr>
-            ${companies.map((x, i) => {
-              const problems = companyProblems(x);
-              const active = x.plans.filter((p) => p.isActive).map((p) => p.months);
-              return html`<tr>
-                <td><div class="row" style="flex-wrap:nowrap;gap:4px">
-                  <form method="post" action="${companyUrl(x.id)}/move" class="inline"><input type="hidden" name="dir" value="up"><button class="icon-only" title="Yuqoriga" aria-label="Yuqoriga" ${i === 0 ? "disabled" : ""}>${icon("arrowUp")}</button></form>
-                  <form method="post" action="${companyUrl(x.id)}/move" class="inline"><input type="hidden" name="dir" value="down"><button class="icon-only" title="Pastga" aria-label="Pastga" ${i === companies.length - 1 ? "disabled" : ""}>${icon("arrowDown")}</button></form>
-                </div></td>
-                <td><a href="${companyUrl(x.id)}"><b>${x.name}</b></a></td>
-                <td class="small">${x.channelChatId === null
-                  ? html`<span class="tag red">ulanmagan</span>`
-                  : html`${x.channelTitle} ${x.botIsAdmin ? "" : html`<span class="tag red">bot admin emas</span>`}`}</td>
-                <td class="small">${active.length ? `${active.join(", ")} oy` : html`<span class="muted">—</span>`}</td>
-                <td>${problems.length
-                  ? html`<span class="tag amber" title="${problems.join("; ")}">ko'rinmaydi</span><div class="small muted">${problems.join(", ")}</div>`
-                  : html`<span class="tag green">mijozlarga ko'rinadi</span>`}</td>
-                <td class="num"><a href="/nasiya/orders?company=${x.id}">${orderCount.get(x.id) ?? 0}</a></td>
-                <td><a class="btn" href="${companyUrl(x.id)}">${icon("pencil")}Sozlash</a></td>
-              </tr>`;
-            })}
-            ${companies.length ? "" : html`<tr><td colspan="7" class="empty">Kompaniya yo'q — quyida birinchisini qo'shing</td></tr>`}
-          </table></div>
-          <form method="post" action="/nasiya/companies" class="row" style="margin-top:12px">
-            <input name="name" maxlength="${COMPANY_NAME_MAX}" placeholder="Kompaniya nomi, masalan: Uzum Nasiya" required style="min-width:260px">
-            <button class="primary">${icon("plus")}Kompaniya qo'shish</button>
-          </form>`,
-        )}`,
+        <div class="page-head" style="margin:6px 0 12px">
+          <h2 class="h2i" style="font-size:16px">${icon("handshake")}Kompaniyalar <span class="tag">${companies.length}</span></h2>
+          <button type="button" class="primary" data-open-company>${icon("plus")}Yangi kompaniya</button>
+        </div>
+        <div class="co-grid">
+          ${companies.map((x, i) => {
+            const problems = companyProblems(x);
+            const active = x.plans.filter((p) => p.isActive);
+            const limits = [x.minAmount ? `${fmtSum(x.minAmount)} dan` : "", x.maxAmount ? `${fmtSum(x.maxAmount)} gacha` : ""].filter(Boolean).join(" ");
+            return html`<section class="card co">
+              <div class="co-h">
+                ${avatar(x.name, x.id * 47 + 11)}
+                <div style="min-width:0">
+                  <a class="nm" href="${companyUrl(x.id)}">${x.name}</a>
+                  ${problems.length ? html`<span class="tag amber">Mijozlarga ko'rinmaydi</span>` : html`<span class="tag green">${icon("checkCircle", 12)}Faol</span>`}
+                </div>
+                <div class="ord">
+                  <form method="post" action="${companyUrl(x.id)}/move" class="inline"><input type="hidden" name="dir" value="up"><button class="icon-only" title="Yuqoriga" aria-label="Yuqoriga" ${i === 0 ? "disabled" : ""}>${icon("arrowUp", 14)}</button></form>
+                  <form method="post" action="${companyUrl(x.id)}/move" class="inline"><input type="hidden" name="dir" value="down"><button class="icon-only" title="Pastga" aria-label="Pastga" ${i === companies.length - 1 ? "disabled" : ""}>${icon("arrowDown", 14)}</button></form>
+                </div>
+              </div>
+              <div class="co-terms">${active.length ? active.map((p) => html`<span>${p.months} oy · ${fmtPercent(p.percent)}%</span>`) : html`<span class="muted">Muddat yo'q</span>`}</div>
+              <dl class="co-meta">
+                <div><dt>Kanal</dt><dd>${x.channelChatId === null ? html`<span class="tag red">ulanmagan</span>` : x.botIsAdmin ? x.channelTitle : html`<span class="tag red">bot admin emas</span>`}</dd></div>
+                <div><dt>Narx</dt><dd>${limits ? `${limits} so'm` : "chegara yo'q"}</dd></div>
+                <div><dt>Boshlang'ich to'lov</dt><dd>${x.minDownPercent ? `kamida ${fmtPercent(x.minDownPercent)}%` : "ixtiyoriy"}</dd></div>
+                <div><dt>Shartlar</dt><dd>${x.conditions.length} ta</dd></div>
+                <div><dt>Arizalar</dt><dd><a href="/nasiya/orders?company=${x.id}">${orderCount.get(x.id) ?? 0} ta</a></dd></div>
+              </dl>
+              ${problems.length ? html`<div class="co-warn">${problems.map((w) => html`<span>• ${w}</span>`)}</div>` : ""}
+              <div class="co-f"><a class="btn" href="${companyUrl(x.id)}">${icon("pencil")}Sozlash</a></div>
+            </section>`;
+          })}
+          <button type="button" class="co-new" data-open-company>
+            <div><span class="chip" style="margin:0 auto 8px">${icon("plus", 20)}</span>
+            <b style="color:var(--text)">Nasiya kompaniyasi qo'shish</b>
+            <div class="small">Nomi, muddat va foizlari, shartlari</div></div>
+          </button>
+        </div>
+        ${newCompanyDrawer(c)}`,
       ),
     );
   });
@@ -1096,12 +1246,55 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     return back(c, "/nasiya", "Yoqildi, lekin tayyor kompaniya yo'qligi sababli mijozlarga hali ko'rinmaydi", "err");
   });
 
+  /** Formadagi takrorlanuvchi maydon (months, percent, condition) → satrlar ro'yxati. */
+  const many = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(str);
+
   app.post("/nasiya/companies", async (c) => {
-    const name = companyNameField((await c.req.parseBody()).name);
-    if (!name || name.length > COMPANY_NAME_MAX) return back(c, "/nasiya", `Nom 1–${COMPANY_NAME_MAX} belgi bo'lsin`, "err");
-    const max = await prisma.nasiyaCompany.aggregate({ _max: { sortOrder: true } });
-    const x = await prisma.nasiyaCompany.create({ data: { name, sortOrder: (max._max.sortOrder ?? 0) + 10 } });
-    return back(c, companyUrl(x.id), `«${name}» qo'shildi — endi muddat/foizlar, shartlar va kanalni sozlang`);
+    const body = await c.req.parseBody({ all: true });
+    const fail = (msg: string) => back(c, "/nasiya?new=1", msg, "err");
+    const name = companyNameField(body.name);
+    if (!name || name.length > COMPANY_NAME_MAX) return fail(`Kompaniya nomi 1–${COMPANY_NAME_MAX} belgi bo'lsin`);
+
+    const months = many(body.months);
+    const percents = many(body.percent);
+    const plans: Array<{ months: number; percent: number }> = [];
+    for (let i = 0; i < Math.max(months.length, percents.length); i++) {
+      const m = months[i] ?? "";
+      const p = percents[i] ?? "";
+      if (!m && !p) continue;
+      const n = Number(m);
+      if (!/^\d+$/.test(m) || n < 1 || n > MONTHS_MAX) return fail(`Oylar soni 1 dan ${MONTHS_MAX} gacha butun son bo'lsin`);
+      const percent = p ? percentField(p) : null;
+      if (percent === null) return fail(`${n} oy: ${PERCENT_ERR}`);
+      if (plans.some((x) => x.months === n)) return fail(`${n} oylik muddat ikki marta yozilgan`);
+      plans.push({ months: n, percent });
+    }
+    if (!plans.length) return fail("Kamida bitta muddat va foiz kiriting");
+
+    const min = sumField(body.min);
+    const max = sumField(body.max);
+    if (min === null || max === null) return fail("Narxni faqat raqamlarda yozing");
+    if (min && max && min > max) return fail("Eng kam narx eng ko'pidan katta bo'lmasin");
+    const down = percentField(body.down, MIN_DOWN_MAX);
+    if (down === null) return fail(`Boshlang'ich to'lov foizi 0 dan ${MIN_DOWN_MAX} gacha son bo'lsin`);
+
+    const conditions = many(body.condition).map(conditionText).filter(Boolean);
+    if (conditions.some((t) => t.length > CONDITION_MAX)) return fail(CONDITION_ERR);
+
+    const top = await prisma.nasiyaCompany.aggregate({ _max: { sortOrder: true } });
+    const x = await prisma.nasiyaCompany.create({
+      data: {
+        name,
+        isActive: str(body.active) === "1",
+        sortOrder: (top._max.sortOrder ?? 0) + 10,
+        minAmount: BigInt(min),
+        maxAmount: BigInt(max),
+        minDownPercent: down,
+        plans: { create: plans.sort((a, b) => a.months - b.months) },
+        conditions: { create: conditions.map((text, i) => ({ text, sortOrder: (i + 1) * 10 })) },
+      },
+    });
+    return back(c, companyUrl(x.id), `«${name}» yaratildi — endi botni kompaniya kanaliga admin qilib, «💳 Nasiya: ${name}» ni tanlang`);
   });
 
   /** :id dagi kompaniya (yo'q bo'lsa — ro'yxatga qaytariladi). */
@@ -1296,7 +1489,6 @@ export function createPanel({ api, botUsername }: Deps): Hono {
   });
 
   // Muddatlar
-  const PERCENT_ERR = `Foiz 0 dan ${PERCENT_MAX} gacha son bo'lsin (masalan 12 yoki 12.5)`;
 
   app.post("/nasiya/companies/:id{[0-9]+}/plans", async (c) => {
     const x = await loadCompany(c);
@@ -1344,8 +1536,6 @@ export function createPanel({ api, botUsername }: Deps): Hono {
   });
 
   // Shartlar
-  const conditionText = (v: unknown) => str(v).replace(/\r\n/g, "\n").replace(/\n{3,}/g, "\n\n");
-  const CONDITION_ERR = `Shart matni 1–${CONDITION_MAX} belgi bo'lsin`;
   const loadCondition = (c: Context) =>
     prisma.nasiyaCondition.findFirst({ where: { id: Number(c.req.param("cid")), companyId: Number(c.req.param("id")) } });
 
