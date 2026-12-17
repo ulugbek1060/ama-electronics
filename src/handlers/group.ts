@@ -10,7 +10,8 @@ import { logger } from "../logger.ts";
 import { categories, categoryLabel, getCategory, invalidateCatalog } from "../services/catalog.ts";
 import { refreshGroupOrder } from "../services/orders.ts";
 import { recordChatMember } from "../services/members.ts";
-import { isNasiyaChannel, nasiyaConfig, setNasiyaBotAdmin, setNasiyaChannel } from "../services/nasiya.ts";
+import { companyByChannel, setChannelBotAdmin, setCompanyChannel } from "../services/nasiya.ts";
+import type { NasiyaCompany } from "../generated/prisma/client.ts";
 import { getSetting } from "../services/settings.ts";
 import { isAdmin, notifyAdmins } from "../services/users.ts";
 
@@ -38,15 +39,22 @@ export async function checkGroupRights(ctx: Ctx, chatId: bigint): Promise<{ ok: 
   return { ok: missing.length === 0, missing };
 }
 
-/** Bo'limlar + oxirida «💳 Nasiya zakazlari» (nasiya arizalari tushadigan kanal). */
-function categoryKeyboard(cats: Category[], data: (c: Category) => string, nasiyaData: string): InlineKeyboard {
+/** Bo'limlar + oxirida nasiya kompaniyalari (har birining arizalari o'z kanaliga tushadi). */
+function categoryKeyboard(
+  cats: Category[],
+  companies: NasiyaCompany[],
+  data: (c: Category) => string,
+  nasiyaData: (n: NasiyaCompany) => string,
+): InlineKeyboard {
   const kb = new InlineKeyboard();
   for (const c of cats) kb.text(categoryLabel(c, "uz"), data(c)).row();
-  kb.text(NASIYA_LABEL, nasiyaData).row();
+  for (const n of companies) kb.text(`💳 Nasiya: ${n.name}`, nasiyaData(n)).row();
   return kb;
 }
 
-const NASIYA_LABEL = "💳 Nasiya zakazlari";
+const nasiyaCompanies = () => prisma.nasiyaCompany.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
+
+const NO_COMPANY_HINT = "\n\n💳 Nasiya kompaniyasi kanali bo'lsa — avval panelda (Nasiya → Kompaniyalar) kompaniyani qo'shing, keyin qayta ulang.";
 
 /** Kanal uchun sotuvchilar qo'shiladigan havola: ochiq kanal — t.me/username, yopiq — so'rov bilan kiriladigan havola. */
 async function channelInvite(api: Api, chatId: number, name: string): Promise<{ title: string; inviteLink: string; isPublic: boolean }> {
@@ -58,13 +66,17 @@ async function channelInvite(api: Api, chatId: number, name: string): Promise<{ 
   return { title, inviteLink: link.invite_link, isPublic: false };
 }
 
-/** Kanalni nasiya arizalari uchun ulaydi. Tayyor xabar matnini qaytaradi. */
-async function linkNasiyaChannel(api: Api, chatId: number): Promise<string> {
-  const { title, inviteLink } = await channelInvite(api, chatId, "sotuvchilar-nasiya");
-  const prev = (await nasiyaConfig()).channel;
-  await setNasiyaChannel({ chatId: BigInt(chatId), title, link: inviteLink });
-  const replaced = prev && prev.chatId !== BigInt(chatId) ? `\n(Avvalgi nasiya kanali «${escapeHtml(prev.title)}» uzildi.)` : "";
-  return `✅ «${escapeHtml(title)}» kanali → ${NASIYA_LABEL} uchun ulandi.${replaced}\n\nMijozlar tasdiqlagan nasiya arizalari endi shu kanalga post bo'lib tushadi. Nasiyani panelda yoqishni unutmang.\nSotuvchilarni qo'shish havolasi: ${inviteLink}`;
+/** Kanalni nasiya kompaniyasiga ulaydi. Tayyor xabar matnini qaytaradi (kompaniya topilmasa — null). */
+async function linkNasiyaChannel(api: Api, chatId: number, companyId: number): Promise<string | null> {
+  const company = await prisma.nasiyaCompany.findUnique({ where: { id: companyId } });
+  if (!company) return null;
+  const { title, inviteLink } = await channelInvite(api, chatId, `nasiya-${company.id}`);
+  const { prevTitle, movedFrom } = await setCompanyChannel(company.id, { chatId: BigInt(chatId), title, link: inviteLink });
+  const notes = [
+    prevTitle ? `(«${escapeHtml(company.name)}» ning avvalgi kanali «${escapeHtml(prevTitle)}» uzildi.)` : "",
+    movedFrom ? `(Bu kanal avval «${escapeHtml(movedFrom)}» ga ulangan edi — u yerdan uzildi.)` : "",
+  ].filter(Boolean);
+  return `✅ «${escapeHtml(title)}» kanali → 💳 Nasiya: «${escapeHtml(company.name)}» uchun ulandi.${notes.length ? `\n${notes.join("\n")}` : ""}\n\nMijozlar shu kompaniyani tanlab bergan nasiya zakazlari endi shu kanalga post bo'lib tushadi. Kompaniyada muddat/foizlar kiritilganini va nasiya panelda yoqilganini tekshiring.\nXodimlarni qo'shish havolasi: ${inviteLink}`;
 }
 
 /** Kanalni bo'limga ulaydi va bazaga yozadi. Tayyor xabar matnini qaytaradi. */
@@ -88,8 +100,9 @@ channels.command("link", async (ctx) => {
     await ctx.reply(rightsHint(rights.missing)).catch(() => {});
     return;
   }
-  const kb = categoryKeyboard(await categories(true), (c) => `lk:${c.id}:0`, "lkn");
-  await ctx.reply("Bu kanalga qaysi bo'lim zakazlari tushsin? (faqat bot admini tanlay oladi)", { reply_markup: kb });
+  const companies = await nasiyaCompanies();
+  const kb = categoryKeyboard(await categories(true), companies, (c) => `lk:${c.id}:0`, (n) => `lkn:${n.id}`);
+  await ctx.reply(`Bu kanalga qaysi bo'lim zakazlari tushsin? (faqat bot admini tanlay oladi)${companies.length ? "" : NO_COMPANY_HINT}`, { reply_markup: kb });
   await ctx.deleteMessage().catch(() => {});
 });
 
@@ -104,9 +117,10 @@ channels.callbackQuery(/^lk:(\d+):(\d+)$/, async (ctx) => {
   await ctx.api.sendMessage(ctx.from.id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(() => {});
 });
 
-channels.callbackQuery("lkn", async (ctx) => {
+channels.callbackQuery(/^lkn(?::(\d+))?$/, async (ctx) => {
   if (!(await isAdmin(BigInt(ctx.from.id)))) return ack(ctx, "Faqat bot admini", true);
-  const text = await linkNasiyaChannel(ctx.api, ctx.chat.id);
+  const text = ctx.match[1] ? await linkNasiyaChannel(ctx.api, ctx.chat.id, Number(ctx.match[1])) : null;
+  if (!text) return ack(ctx, "Kompaniya topilmadi — kanalda /link ni qayta yuboring", true);
   await ack(ctx, "✅ Ulandi");
   await ctx.deleteMessage().catch(() => {});
   await ctx.api.sendMessage(ctx.from.id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(() => {});
@@ -131,13 +145,16 @@ groupHandlers.chatType("private").callbackQuery(/^lc:(\d+):(-?\d+)$/, async (ctx
   }
 });
 
-groupHandlers.chatType("private").callbackQuery(/^lcn:(-?\d+)$/, async (ctx) => {
+groupHandlers.chatType("private").callbackQuery(/^lcn:(?:(\d+):)?(-?\d+)$/, async (ctx) => {
   if (!ctx.isAdmin) return ack(ctx, "Faqat bot admini", true);
-  const chatId = Number(ctx.match[1]);
+  const chatId = Number(ctx.match[2]);
+  // eski xabar (kompaniyasiz «💳 Nasiya zakazlari» tugmasi)
+  if (!ctx.match[1]) return ack(ctx, "Bu tugma eskirgan — kanalda /link yuboring va nasiya kompaniyasini tanlang", true);
   try {
     const rights = await checkGroupRights(ctx, BigInt(chatId));
     if (!rights.ok) return ack(ctx, rightsHint(rights.missing), true);
-    const text = await linkNasiyaChannel(ctx.api, chatId);
+    const text = await linkNasiyaChannel(ctx.api, chatId, Number(ctx.match[1]));
+    if (!text) return ack(ctx, "Kompaniya topilmadi — u panelda o'chirilgan bo'lishi mumkin", true);
     await ack(ctx, "✅ Ulandi");
     await ctx.editMessageText(text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
   } catch (err) {
@@ -162,9 +179,9 @@ groupHandlers.callbackQuery(/^(?:ow|ot|os|or):(\d+)$/, async (ctx) => {
 groupHandlers.on("chat_join_request", async (ctx) => {
   const req = ctx.chatJoinRequest;
   const group = await prisma.group.findFirst({ where: { chatId: BigInt(req.chat.id) } });
-  const nasiya = group ? null : (await nasiyaConfig()).channel;
-  if (!group && nasiya?.chatId !== BigInt(req.chat.id)) return;
-  const title = group?.title ?? nasiya!.title;
+  const nasiya = group ? null : await companyByChannel(BigInt(req.chat.id));
+  if (!group && !nasiya) return;
+  const title = group?.title ?? (nasiya!.channelTitle || nasiya!.name);
 
   const user = await prisma.user.findUnique({ where: { id: BigInt(req.from.id) } });
   const approved = !user?.isBanned;
@@ -213,13 +230,13 @@ groupHandlers.on("my_chat_member", async (ctx) => {
   const title = ("title" in upd.chat && upd.chat.title) || String(chatId);
   const linked = await prisma.group.count({ where: { chatId } });
 
-  // Nasiya kanali: bot huquqi olinsa — nasiya arizalari to'xtaydi (mijozlarga «vaqtincha mavjud emas»)
-  if (await isNasiyaChannel(chatId)) {
-    await setNasiyaBotAdmin(ok);
+  // Nasiya kompaniyasi kanali: bot huquqi olinsa — shu kompaniya mijozlarga ko'rsatilmaydi
+  const companies = await setChannelBotAdmin(chatId, ok);
+  if (companies.length) {
     if (!ok) {
       await notifyAdmins(
         ctx.api,
-        `⚠️ Bot «${escapeHtml(title)}» (nasiya kanali)da endi admin emas (${upd.new_chat_member.status}). Nasiya arizalari to'xtadi — botni qayta admin qiling.`,
+        `⚠️ Bot «${escapeHtml(title)}» (nasiya kanali: ${companies.map((n) => escapeHtml(n)).join(", ")})da endi admin emas (${upd.new_chat_member.status}). Bu kompaniya mijozlarga ko'rsatilmaydi — botni qayta admin qiling.`,
       );
     }
     if (!linked) return;
@@ -240,9 +257,10 @@ groupHandlers.on("my_chat_member", async (ctx) => {
   // Yangi kanal: botni admin qilgan odam bot admini bo'lsa — unga bo'lim tanlash tugmalari
   if (upd.chat.type !== "channel" || !ok || upd.old_chat_member.status === "administrator") return;
   if (!(await isAdmin(BigInt(upd.from.id)))) return;
-  const kb = categoryKeyboard(await categories(true), (c) => `lc:${c.id}:${chatId}`, `lcn:${chatId}`);
+  const nasiyaList = await nasiyaCompanies();
+  const kb = categoryKeyboard(await categories(true), nasiyaList, (c) => `lc:${c.id}:${chatId}`, (n) => `lcn:${n.id}:${chatId}`);
   await ctx.api
-    .sendMessage(upd.from.id, `📢 Bot «${escapeHtml(title)}» kanaliga admin qilindi.\n\nBu kanalga qaysi bo'lim zakazlari tushsin?`, {
+    .sendMessage(upd.from.id, `📢 Bot «${escapeHtml(title)}» kanaliga admin qilindi.\n\nBu kanalga qaysi bo'lim zakazlari tushsin?${nasiyaList.length ? "" : NO_COMPANY_HINT}`, {
       parse_mode: "HTML",
       reply_markup: kb,
     })

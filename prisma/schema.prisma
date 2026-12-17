@@ -218,33 +218,65 @@ model Broadcast {
 }
 
 // ───────────── Nasiya (bo'lib to'lash) ─────────────
-// Yoqish/o'chirish va kanal — settings jadvalida (nasiya_enabled, nasiya_channel_*)
+// Umumiy yoqish/o'chirish — settings jadvalida (nasiya_enabled). Qolgani — har bir nasiya kompaniyasida.
 
-/// Nasiya shartlari — mijozga tartib raqami bilan ko'rsatiladi
+/// Nasiya kompaniyasi: o'z shartlari, muddat/foizlari, chegaralari va arizalar tushadigan o'z kanali
+model NasiyaCompany {
+  id             Int      @id @default(autoincrement())
+  name           String
+  isActive       Boolean  @default(true) @map("is_active")
+  sortOrder      Int      @default(0) @map("sort_order")
+  minAmount      BigInt   @default(0) @map("min_amount") // 0 — chegara yo'q
+  maxAmount      BigInt   @default(0) @map("max_amount") // 0 — chegara yo'q
+  minDownPercent Float    @default(0) @map("min_down_percent") // eng kam boshlang'ich to'lov, narxdan %
+  channelChatId  BigInt?  @unique @map("channel_chat_id")
+  channelTitle   String   @default("") @map("channel_title")
+  channelLink    String   @default("") @map("channel_link")
+  botIsAdmin     Boolean  @default(false) @map("bot_is_admin")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conditions NasiyaCondition[]
+  plans      NasiyaPlan[]
+  orders     NasiyaOrder[]
+
+  @@index([sortOrder])
+  @@map("nasiya_companies")
+}
+
+/// Kompaniya shartlari — mijozga tartib raqami bilan ko'rsatiladi
 model NasiyaCondition {
   id        Int      @id @default(autoincrement())
+  companyId Int      @map("company_id")
   text      String
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at")
 
-  @@index([sortOrder])
+  company NasiyaCompany @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, sortOrder])
   @@map("nasiya_conditions")
 }
 
-/// Nasiya muddati: necha oy va shu muddat uchun ustama foiz (umumiy narxga)
+/// Kompaniya muddati: necha oy va shu muddat uchun ustama foiz (nasiyaga qolgan summaga, mijozga ko'rsatilmaydi)
 model NasiyaPlan {
-  id       Int     @id @default(autoincrement())
-  months   Int     @unique
-  percent  Float
-  isActive Boolean @default(true) @map("is_active")
+  id        Int     @id @default(autoincrement())
+  companyId Int     @map("company_id")
+  months    Int
+  percent   Float
+  isActive  Boolean @default(true) @map("is_active")
 
+  company NasiyaCompany @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, months])
   @@map("nasiya_plans")
 }
 
-/// Mijoz tasdiqlagan nasiya zakazi (hisob-kitob shu paytdagi foiz bilan saqlanadi)
+/// Mijoz tanlagan kompaniya va muddat bo'yicha nasiya zakazi (hisob-kitob shu paytdagi foiz bilan saqlanadi)
 model NasiyaOrder {
   id               Int      @id @default(autoincrement())
   userId           BigInt   @map("user_id")
+  companyId        Int?     @map("company_id") // kompaniya o'chirilsa — null, nomi company_name da qoladi
+  companyName      String   @default("") @map("company_name")
   product          String
   phone            String
   amount           BigInt // tovar narxi, so'm
@@ -258,9 +290,11 @@ model NasiyaOrder {
   channelMessageId Int?     @map("channel_message_id")
   createdAt        DateTime @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company NasiyaCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
   @@index([createdAt])
+  @@index([companyId])
   @@map("nasiya_orders")
 }

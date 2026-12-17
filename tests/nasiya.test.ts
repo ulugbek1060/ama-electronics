@@ -69,15 +69,36 @@ describe("nasiya hisob-kitobi", () => {
     expect(n.fmtPercent(12.5)).toBe("12.5");
   });
 
-  it("kanal posti: HTML xavfsiz, mijoz va hisob-kitob", () => {
+  it("kompaniya shartlari: narx chegarasi va eng kam boshlang'ich to'lov", () => {
+    const c = { minAmount: 1_000_000n, maxAmount: 20_000_000n, minDownPercent: 30 };
+    expect(n.eligibility(c, 500_000, 0)).toEqual({ ok: false, reason: "amount_min", min: 1_000_000 });
+    expect(n.eligibility(c, 25_000_000, 10_000_000)).toEqual({ ok: false, reason: "amount_max", max: 20_000_000 });
+    expect(n.eligibility(c, 10_000_000, 2_000_000)).toEqual({ ok: false, reason: "down_min", min: 3_000_000 });
+    expect(n.eligibility(c, 10_000_000, 3_000_000)).toEqual({ ok: true });
+    expect(n.eligibility({ minAmount: 0n, maxAmount: 0n, minDownPercent: 0 }, 99, 0)).toEqual({ ok: true });
+  });
+
+  it("kanal posti: HTML xavfsiz, kompaniya, mijoz, hisob-kitob va grafik", () => {
     const text = n.nasiyaChannelText(
-      { id: 7, product: "iPhone <15>", phone: "+998901234567", amount: 5000000n, months: 6, percent: 20, total: 6000000n, monthly: 1000000n } as any,
+      {
+        id: 7,
+        companyName: "Alif <Nasiya>",
+        product: "iPhone <15>",
+        phone: "+998901234567",
+        amount: 5000000n,
+        downPayment: 0n,
+        months: 3,
+        percent: 20,
+        total: 6000000n,
+        monthly: 2000000n,
+      } as any,
       { id: 111n, fullName: "Ali", username: "ali_uz" },
     );
-    expect(text).toContain("Nasiya zakaz #7");
+    expect(text).toContain("Nasiya zakaz #7</b> · Alif &lt;Nasiya&gt;");
     expect(text).toContain("iPhone &lt;15&gt;");
-    expect(text).toContain("6 oy (ustama 20%)");
-    expect(text).toContain("Oylik to'lov: 1 000 000 so'm");
+    expect(text).toContain("3 oy (ustama 20%)");
+    expect(text).toContain("Oylik to'lov: 2 000 000 so'm");
+    expect(text).toContain("3-oy — 2 000 000 so'm");
     expect(text).toContain('<a href="tg://user?id=111">Ali</a> @ali_uz');
   });
 });

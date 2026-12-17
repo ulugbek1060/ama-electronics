@@ -48,23 +48,29 @@ kirganlar avtomatik qabul qilinadi, ban qilinganlar rad etiladi.
 
 Bosh menyu tugmalari: «🏷 Price (narx)» (oddiy zakaz) va «💳 Rasrochka (nasiya savdo)».
 
-Mijoz «💳 Rasrochka (nasiya savdo)» ni bosadi → shartlar → «✅ Roziman» → tovar nomi → narxi (so'mda: `5 000 000`, `5 mln`)
-→ **boshlang'ich to'lov** (summa yoki «➡️ Boshlang'ich to'lovsiz»; admin eng kam % belgilasa — kamida shuncha)
-→ muddat (har bir muddat uchun oylik to'lov ko'rsatiladi) → hisob-kitob → «✅ Tasdiqlash» yoki «❌ Bekor qilish».
-Tasdiqlangan ariza **nasiya kanaliga** «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi.
+Bir nechta **nasiya kompaniyasi** bo'lishi mumkin: har birining o'z shartlari, muddat/foizlari, narx chegarasi,
+eng kam boshlang'ich to'lovi va arizalar tushadigan **o'z Telegram kanali** bor.
 
-**🧮 Kalkulyator** (shartlar ekranida): mijoz narxni yozadi → barcha muddatlar bo'yicha oylik to'lov → muddatni tanlasa
-oyma-oy to'lov jadvali (1-oy, 2-oy, ...; yig'indisi jamiga aniq teng). «📝 Shu hisob bilan ariza berish» — faqat tovar nomi so'raladi.
+Mijoz «💳 Rasrochka (nasiya savdo)» ni bosadi → tovar nomi → narxi (so'mda: `5 000 000`, `5 mln`)
+→ **boshlang'ich to'lov** (summa yoki «➡️ Boshlang'ich to'lovsiz»)
+→ **barcha kompaniyalar takliflari**: har bir kompaniya bo'yicha har bir muddatga oylik to'lov (**foizlar ko'rsatilmaydi**;
+narx yoki boshlang'ich to'lov kompaniya shartiga to'g'ri kelmasa — sababi yoziladi va uni tanlab bo'lmaydi)
+→ kompaniya: shartlari va muddatlar (oylik + jami) → muddat: oyma-oy **to'lov grafigi** → «✅ Zakaz berish».
+Ariza **shu kompaniyaning kanaliga** «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi, kompaniya mijoz bilan bog'lanadi.
+Bir xil tovar/narxni bir kompaniyaga 24 soat ichida qayta yuborib bo'lmaydi (boshqa kompaniyaga — mumkin).
 
 Hisob: **qoldiq = narx − boshlang'ich**, **ustama = qoldiq × foiz / 100**, **oylik = (qoldiq + ustama) / oylar** (yuqoriga yaxlitlanadi),
-**jami = boshlang'ich + qoldiq + ustama**. Ariza o'sha paytdagi foiz va boshlang'ich to'lov bilan saqlanadi.
+**jami = boshlang'ich + qoldiq + ustama**. Grafik yig'indisi jamiga aniq teng. Ariza o'sha paytdagi foiz bilan saqlanadi.
 
-Sozlash — web panel → **💳 Nasiya**:
-1. Nasiya kanalini ulash: botni kanalga admin qiling → bot yuborgan ro'yxatdan «💳 Nasiya zakazlari» (yoki kanalda `/link`).
-2. Muddatlar: oylar soni va foiz (masalan 3 oy — 10%, 6 oy — 20%); foizni o'zgartirish, vaqtincha o'chirish.
-3. Shartlar: matn, tartibi (↑/↓) — mijozga 1, 2, 3... raqamlari bilan ko'rinadi.
-4. Ixtiyoriy: eng kam / eng ko'p narx; eng kam boshlang'ich to'lov, % (0 — boshlang'ich to'lovsiz ham mumkin).
-5. «Yoqish». Tugma mijozlarga faqat yoqilgan, kanal ulangan va kamida bitta faol muddat bo'lsa ko'rinadi.
+Sozlash — web panel → **💳 Nasiya** → «Kompaniyalar»:
+1. «Kompaniya qo'shish» (nomi mijozga ko'rinadi), ro'yxatda tartibi (↑/↓).
+2. Kompaniya sahifasida: muddatlar (oy va foiz), shartlar (tartib bilan), ixtiyoriy eng kam / eng ko'p narx va eng kam boshlang'ich to'lov %.
+3. Kanalni ulash: botni kompaniya kanaliga admin qiling → bot yuborgan ro'yxatdan «💳 Nasiya: <kompaniya>» (yoki kanalda `/link`).
+4. Umumiy «Yoqish». Mijozga faqat tayyor kompaniyalar ko'rinadi: yoqilgan, kanali ulangan (bot admin) va kamida bitta faol muddati bor.
+«Arizalar» bo'limida kompaniya bo'yicha filtr bor.
+
+Yangilanishda (`0008` migratsiya) avvalgi yagona nasiya sozlamalari (shartlar, muddatlar, kanal, chegaralar) «Nasiya»
+nomli birinchi kompaniyaga ko'chiriladi — panelda nomini o'zgartiring.
 
 ## Admin panel — `/admin`
 
@@ -87,7 +93,7 @@ Brauzerda mijozlar, kategoriyalar va zakazlarni boshqarish uchun. `.env` da `PAN
 - **👥 Mijozlar** — qidiruv (ism, @username, telefon, ID), mijoz sahifasi va zakazlari, «Telegramda ochish», bloklash/blokdan chiqarish.
 - **🗂 Kategoriyalar** — qo'shish, 3 tilda nomini tahrirlash, tartibini o'zgartirish, yashirish, o'chirish (zakazi yo'q bo'lsa), Instagram havolasi.
 - **📦 Zakazlar** — holat va kategoriya bo'yicha filtr.
-- **💳 Nasiya** — yoqish/o'chirish, shartlar, muddat va foizlar, summa chegarasi, nasiya kanali; «Arizalar» bo'limi.
+- **💳 Nasiya** — yoqish/o'chirish, nasiya kompaniyalari (har birining shartlari, muddat va foizlari, chegaralari, kanali); «Arizalar» bo'limi.
 
 Panel faqat shu kompyuter/serverning o'zidan ochiladi (`127.0.0.1`). Serverda internetdan ochish uchun uni nginx + HTTPS orqasiga qo'ying; parolni kuchli qiling.
 

@@ -1,131 +1,135 @@
 /**
- * Nasiya (bo'lib to'lash).
- * Admin panelda: yoqish/o'chirish, shartlar (tartib raqami bilan), muddatlar (oy + foiz), summa chegarasi.
- * Mijoz tasdiqlagan ariza nasiya uchun ulangan sotuvchilar kanaliga post bo'lib tushadi.
+ * Nasiya (bo'lib to'lash) — bir nechta nasiya kompaniyasi.
+ * Har bir kompaniyaning o'z shartlari, muddat/foizlari, narx chegarasi, eng kam boshlang'ich to'lovi
+ * va arizalar tushadigan o'z Telegram kanali bor. Panelda umumiy yoqish/o'chirish ham bor.
+ * Mijoz tanlagan kompaniya va muddat bo'yicha ariza shu kompaniya kanaliga post bo'lib tushadi.
+ * Foizlar mijozga ko'rsatilmaydi — faqat oylik va jami to'lov.
  */
 import { GrammyError, type Api } from "grammy";
 import { config } from "../config.ts";
 import { prisma } from "../db.ts";
-import type { NasiyaCondition, NasiyaOrder, NasiyaPlan, User } from "../generated/prisma/client.ts";
+import type { NasiyaCompany, NasiyaCondition, NasiyaOrder, NasiyaPlan, Prisma, User } from "../generated/prisma/client.ts";
 import { t } from "../i18n.ts";
 import { escapeHtml } from "../lib/text.ts";
 import { logger } from "../logger.ts";
 import { clientUrls, mention, normalizeProduct, startOfTashkentDay, withClientButton } from "./orders.ts";
-import { deleteRawSettings, getRawSetting, setRawSettings } from "./settings.ts";
+import { getRawSetting, setRawSettings } from "./settings.ts";
 
-// ───────────── Sozlamalar ─────────────
-
-const K = {
-  enabled: "nasiya_enabled",
-  min: "nasiya_min_amount",
-  max: "nasiya_max_amount",
-  chatId: "nasiya_channel_id",
-  title: "nasiya_channel_title",
-  link: "nasiya_channel_link",
-  admin: "nasiya_channel_admin",
-  minDown: "nasiya_min_down_percent",
-} as const;
-
-/** Mijoz kiritadigan summaning texnik chegarasi (admin chegarasi bo'lmasa ham). */
+/** Mijoz kiritadigan summaning texnik chegarasi (kompaniya chegarasi bo'lmasa ham). */
 export const AMOUNT_HARD_MAX = 10_000_000_000;
 export const MONTHS_MAX = 60;
 export const PERCENT_MAX = 500;
 export const CONDITION_MAX = 1000;
 export const PRODUCT_MAX = 200;
+export const COMPANY_NAME_MAX = 60;
 /** Admin belgilaydigan eng kam boshlang'ich to'lov foizi chegarasi. */
 export const MIN_DOWN_MAX = 90;
 
-export type NasiyaChannel = { chatId: bigint; title: string; link: string; botIsAdmin: boolean };
-export type NasiyaConfig = {
-  enabled: boolean;
-  minAmount: number;
-  maxAmount: number;
-  /** Eng kam boshlang'ich to'lov, narxdan % (0 — boshlang'ich to'lovsiz ham mumkin). */
-  minDownPercent: number;
-  channel: NasiyaChannel | null;
-};
+// ───────────── Umumiy yoqish/o'chirish ─────────────
 
-const int = (v: string) => {
-  const n = Number.parseInt(v, 10);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-};
+const ENABLED = "nasiya_enabled";
 
-export async function nasiyaConfig(): Promise<NasiyaConfig> {
-  const [enabled, min, max, chatId, title, link, admin, minDown] = await Promise.all(
-    [K.enabled, K.min, K.max, K.chatId, K.title, K.link, K.admin, K.minDown].map((k) => getRawSetting(k)),
-  );
-  const downPct = Number(minDown);
-  const channel = /^-?\d+$/.test(chatId ?? "")
-    ? { chatId: BigInt(chatId!), title: title || chatId!, link: link ?? "", botIsAdmin: admin !== "0" }
-    : null;
-  return {
-    enabled: enabled === "1",
-    minAmount: int(min!),
-    maxAmount: int(max!),
-    minDownPercent: Number.isFinite(downPct) && downPct > 0 && downPct <= MIN_DOWN_MAX ? downPct : 0,
-    channel,
-  };
+export async function nasiyaEnabled(): Promise<boolean> {
+  return (await getRawSetting(ENABLED)) === "1";
 }
 
 export async function setNasiyaEnabled(on: boolean): Promise<void> {
-  await setRawSettings({ [K.enabled]: on ? "1" : "0" });
+  await setRawSettings({ [ENABLED]: on ? "1" : "0" });
 }
 
-/** 0 — boshlang'ich to'lov majburiy emas. */
-export async function setNasiyaMinDown(percent: number): Promise<void> {
-  await setRawSettings({ [K.minDown]: String(percent) });
+// ───────────── Kompaniyalar ─────────────
+
+export type CompanyFull = NasiyaCompany & { plans: NasiyaPlan[]; conditions: NasiyaCondition[] };
+
+const FULL = {
+  plans: { orderBy: { months: "asc" } },
+  conditions: { orderBy: [{ sortOrder: "asc" }, { id: "asc" }] },
+} satisfies Prisma.NasiyaCompanyInclude;
+
+/** Panel uchun: barcha kompaniyalar (o'chiqlari ham), barcha muddatlari bilan. */
+export function listCompanies(): Promise<CompanyFull[]> {
+  return prisma.nasiyaCompany.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }], include: FULL });
 }
 
-/** Narx uchun eng kam boshlang'ich to'lov (so'm, yuqoriga yaxlitlanadi). */
-export function minDownFor(amount: number, percent: number): number {
-  return percent > 0 ? Math.ceil((amount * percent) / 100) : 0;
+export function getCompany(id: number): Promise<CompanyFull | null> {
+  return prisma.nasiyaCompany.findUnique({ where: { id }, include: FULL });
 }
 
-/** 0 — chegara yo'q. */
-export async function setNasiyaLimits(min: number, max: number): Promise<void> {
-  await setRawSettings({ [K.min]: String(min), [K.max]: String(max) });
+/** Kompaniya mijozga ko'rsatiladimi: yoqilgan, kanali ulangan (bot admin) va kamida bitta faol muddati bor. */
+export function companyReady(c: CompanyFull): boolean {
+  return c.isActive && c.channelChatId !== null && c.botIsAdmin && c.plans.some((p) => p.isActive);
 }
 
-export async function setNasiyaChannel(ch: Omit<NasiyaChannel, "botIsAdmin">): Promise<void> {
-  await setRawSettings({ [K.chatId]: String(ch.chatId), [K.title]: ch.title, [K.link]: ch.link, [K.admin]: "1" });
+/** Mijozga ko'rsatiladigan kompaniyalar, faqat faol muddatlari bilan. */
+export async function readyCompanies(): Promise<CompanyFull[]> {
+  const list = await prisma.nasiyaCompany.findMany({
+    where: { isActive: true, botIsAdmin: true, channelChatId: { not: null } },
+    orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
+    include: { conditions: FULL.conditions, plans: { where: { isActive: true }, orderBy: { months: "asc" } } },
+  });
+  return list.filter((c) => c.plans.length > 0);
 }
 
-export async function setNasiyaBotAdmin(ok: boolean): Promise<void> {
-  await setRawSettings({ [K.admin]: ok ? "1" : "0" });
+/** Bitta tayyor kompaniya (faol muddatlari bilan) yoki null. */
+export async function readyCompany(id: number): Promise<CompanyFull | null> {
+  const c = await getCompany(id);
+  if (!c || !companyReady(c)) return null;
+  return { ...c, plans: c.plans.filter((p) => p.isActive) };
 }
 
-export async function clearNasiyaChannel(): Promise<void> {
-  await deleteRawSettings([K.chatId, K.title, K.link, K.admin]);
+export type Availability = "ok" | "disabled" | "no_companies";
+
+/** Mijozga «💳 Rasrochka» ko'rsatsa bo'ladimi: yoqilgan va kamida bitta tayyor kompaniya bor. */
+export async function nasiyaAvailability(): Promise<Availability> {
+  if (!(await nasiyaEnabled())) return "disabled";
+  return (await readyCompanies()).length ? "ok" : "no_companies";
+}
+
+// ───────────── Kanallar ─────────────
+
+export function companyByChannel(chatId: bigint): Promise<NasiyaCompany | null> {
+  return prisma.nasiyaCompany.findUnique({ where: { channelChatId: chatId } });
 }
 
 export async function isNasiyaChannel(chatId: bigint): Promise<boolean> {
-  return (await nasiyaConfig()).channel?.chatId === chatId;
+  return (await prisma.nasiyaCompany.count({ where: { channelChatId: chatId } })) > 0;
 }
 
-// ───────────── Shartlar va muddatlar ─────────────
-
-export function listConditions(): Promise<NasiyaCondition[]> {
-  return prisma.nasiyaCondition.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] });
+/**
+ * Kanalni kompaniyaga ulaydi. Bu kanal boshqa kompaniyaga ulangan bo'lsa — u yerdan uziladi.
+ * Avvalgi holat qaytariladi (xabar uchun).
+ */
+export async function setCompanyChannel(
+  companyId: number,
+  ch: { chatId: bigint; title: string; link: string },
+): Promise<{ prevTitle: string | null; movedFrom: string | null }> {
+  return prisma.$transaction(async (tx) => {
+    const company = await tx.nasiyaCompany.findUniqueOrThrow({ where: { id: companyId } });
+    const other = await tx.nasiyaCompany.findUnique({ where: { channelChatId: ch.chatId } });
+    if (other && other.id !== companyId) {
+      await tx.nasiyaCompany.update({ where: { id: other.id }, data: { channelChatId: null, channelTitle: "", channelLink: "", botIsAdmin: false } });
+    }
+    await tx.nasiyaCompany.update({
+      where: { id: companyId },
+      data: { channelChatId: ch.chatId, channelTitle: ch.title, channelLink: ch.link, botIsAdmin: true },
+    });
+    const prevTitle = company.channelChatId !== null && company.channelChatId !== ch.chatId ? company.channelTitle || String(company.channelChatId) : null;
+    return { prevTitle, movedFrom: other && other.id !== companyId ? other.name : null };
+  });
 }
 
-export function listPlans(includeInactive = false): Promise<NasiyaPlan[]> {
-  return prisma.nasiyaPlan.findMany({ where: includeInactive ? {} : { isActive: true }, orderBy: { months: "asc" } });
+/** Bot kanalda admin bo'ldi / huquqi olindi. O'zgargan kompaniyalar nomi qaytariladi. */
+export async function setChannelBotAdmin(chatId: bigint, ok: boolean): Promise<string[]> {
+  const list = await prisma.nasiyaCompany.findMany({ where: { channelChatId: chatId }, select: { name: true } });
+  await prisma.nasiyaCompany.updateMany({ where: { channelChatId: chatId }, data: { botIsAdmin: ok } });
+  return list.map((c) => c.name);
 }
 
-export async function activePlan(months: number): Promise<NasiyaPlan | null> {
-  const p = await prisma.nasiyaPlan.findUnique({ where: { months } });
-  return p?.isActive ? p : null;
-}
-
-export type Availability = "ok" | "disabled" | "no_plans" | "no_channel";
-
-/** Mijozga nasiya ko'rsatsa bo'ladimi: yoqilgan, kamida bitta muddat va ishlaydigan kanal bor. */
-export async function nasiyaAvailability(): Promise<Availability> {
-  const cfg = await nasiyaConfig();
-  if (!cfg.enabled) return "disabled";
-  if (!cfg.channel?.botIsAdmin) return "no_channel";
-  if (!(await prisma.nasiyaPlan.count({ where: { isActive: true } }))) return "no_plans";
-  return "ok";
+export async function clearCompanyChannel(companyId: number): Promise<void> {
+  await prisma.nasiyaCompany.updateMany({
+    where: { id: companyId },
+    data: { channelChatId: null, channelTitle: "", channelLink: "", botIsAdmin: false },
+  });
 }
 
 // ───────────── Hisob-kitob ─────────────
@@ -154,7 +158,7 @@ export function calcNasiya(amount: number, percent: number, months: number, down
 }
 
 /**
- * Oyma-oy to'lov jadvali, yig'indisi aniq oylab to'lanadigan summaga teng: birinchi oylar `monthly` (yuqoriga yaxlitlangan),
+ * Oyma-oy to'lov grafigi, yig'indisi aniq oylab to'lanadigan summaga teng: birinchi oylar `monthly` (yuqoriga yaxlitlangan),
  * qolganlari 1 so'm kam. Masalan 1 000 000 / 3 → 333 334, 333 333, 333 333.
  */
 export function nasiyaSchedule(amount: number, percent: number, months: number, down = 0): number[] {
@@ -163,6 +167,28 @@ export function nasiyaSchedule(amount: number, percent: number, months: number, 
   const base = Math.floor(credit / n);
   const extra = credit - base * n;
   return Array.from({ length: n }, (_, i) => base + (i < extra ? 1 : 0));
+}
+
+/** Narx uchun eng kam boshlang'ich to'lov (so'm, yuqoriga yaxlitlanadi). */
+export function minDownFor(amount: number, percent: number): number {
+  return percent > 0 ? Math.ceil((amount * percent) / 100) : 0;
+}
+
+/** Kompaniya bu narx va boshlang'ich to'lov bilan nasiya beradimi; bermasa — sababi. */
+export type Eligibility =
+  | { ok: true }
+  | { ok: false; reason: "amount_min"; min: number }
+  | { ok: false; reason: "amount_max"; max: number }
+  | { ok: false; reason: "down_min"; min: number };
+
+export function eligibility(c: Pick<NasiyaCompany, "minAmount" | "maxAmount" | "minDownPercent">, amount: number, down: number): Eligibility {
+  const min = Number(c.minAmount);
+  const max = Number(c.maxAmount);
+  if (min && amount < min) return { ok: false, reason: "amount_min", min };
+  if (max && amount > max) return { ok: false, reason: "amount_max", max };
+  const minDown = minDownFor(amount, c.minDownPercent);
+  if (down < minDown) return { ok: false, reason: "down_min", min: minDown };
+  return { ok: true };
 }
 
 /** «5 000 000», «5,000,000», «5000000 so'm», «5 mln», «2.5 млн» → so'm. Noto'g'ri bo'lsa null. */
@@ -195,10 +221,10 @@ export async function countNasiyaToday(userId: bigint): Promise<number> {
   return prisma.nasiyaOrder.count({ where: { userId, createdAt: { gte: startOfTashkentDay() } } });
 }
 
-/** Bir xil tovar va summani 24 soat ichida qayta yuborishni aniqlaydi. */
-export async function isNasiyaDuplicate(userId: bigint, product: string, amount: number): Promise<boolean> {
+/** Bir xil tovar va summani shu kompaniyaga 24 soat ichida qayta yuborishni aniqlaydi. */
+export async function isNasiyaDuplicate(userId: bigint, companyId: number, product: string, amount: number): Promise<boolean> {
   const recent = await prisma.nasiyaOrder.findMany({
-    where: { userId, status: "new", createdAt: { gte: new Date(Date.now() - 24 * 3600 * 1000) } },
+    where: { userId, companyId, status: "new", createdAt: { gte: new Date(Date.now() - 24 * 3600 * 1000) } },
     select: { product: true, amount: true },
   });
   const key = normalizeProduct(product);
@@ -212,17 +238,20 @@ export class NasiyaChannelError extends Error {}
 type Client = Pick<User, "id" | "fullName" | "username">;
 
 export function nasiyaChannelText(o: NasiyaOrder, client: Client, footer?: string): string {
-  const body = t(config.GROUP_LOCALE, "nasiya-channel-order", {
+  const L = config.GROUP_LOCALE;
+  const schedule = nasiyaSchedule(Number(o.amount), o.percent, o.months, Number(o.downPayment));
+  const body = t(L, "nasiya-channel-order", {
     id: o.id,
+    company: escapeHtml(o.companyName),
     product: escapeHtml(o.product),
     amount: fmtSum(o.amount),
-    down: o.downPayment > 0n
-      ? t(config.GROUP_LOCALE, "nasiya-down-sum", { sum: fmtSum(o.downPayment) })
-      : t(config.GROUP_LOCALE, "nasiya-down-none"),
+    down: o.downPayment > 0n ? t(L, "nasiya-down-sum", { sum: fmtSum(o.downPayment) }) : t(L, "nasiya-down-none"),
+    rest: fmtSum(o.amount - o.downPayment),
     months: String(o.months),
     percent: fmtPercent(o.percent),
     total: fmtSum(o.total),
     monthly: fmtSum(o.monthly),
+    schedule: schedule.map((sum, i) => t(L, "nasiya-schedule-row", { n: String(i + 1), sum: fmtSum(sum) })).join("\n"),
     client: mention(client),
     phone: escapeHtml(o.phone),
     userId: String(client.id),
@@ -230,21 +259,22 @@ export function nasiyaChannelText(o: NasiyaOrder, client: Client, footer?: strin
   return footer ? `${body}\n\n${footer}` : body;
 }
 
-/** Arizani nasiya kanaliga «📞 Mijoz bilan bog'lanish» tugmasi bilan yuboradi. */
+/** Arizani tanlangan kompaniya kanaliga «📞 Mijoz bilan bog'lanish» tugmasi bilan yuboradi. */
 export async function sendNasiyaToChannel(api: Api, orderId: number): Promise<void> {
-  const o = await prisma.nasiyaOrder.findUnique({ where: { id: orderId }, include: { user: true } });
+  const o = await prisma.nasiyaOrder.findUnique({ where: { id: orderId }, include: { user: true, company: true } });
   if (!o) throw new Error(`nasiya order ${orderId} not found`);
-  const ch = (await nasiyaConfig()).channel;
-  if (!ch?.botIsAdmin) throw new NasiyaChannelError();
+  const ch = o.company;
+  if (!ch?.channelChatId || !ch.botIsAdmin) throw new NasiyaChannelError();
+  const chatId = ch.channelChatId;
 
   const m = await withClientButton(clientUrls(o.user, o.phone), t(config.GROUP_LOCALE, "btn-contact-client"), (kb) =>
-    api.sendMessage(Number(ch.chatId), nasiyaChannelText(o, o.user), {
+    api.sendMessage(Number(chatId), nasiyaChannelText(o, o.user), {
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
       ...(kb ? { reply_markup: kb } : {}),
     }),
   );
-  await prisma.nasiyaOrder.update({ where: { id: o.id }, data: { channelChatId: ch.chatId, channelMessageId: m.message_id } });
+  await prisma.nasiyaOrder.update({ where: { id: o.id }, data: { channelChatId: chatId, channelMessageId: m.message_id } });
 }
 
 /** Kanal postini joriy holatga keltiradi (masalan, mijoz bekor qilsa — tugma olinadi). */

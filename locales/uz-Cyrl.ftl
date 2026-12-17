@@ -130,52 +130,10 @@ btn-open-client = 👤 Мижоз профилини очиш
 ## Насия (бўлиб тўлаш)
 btn-nasiya = 💳 Рассрочка (насия савдо)
 nasiya-off = 💳 Насия хизмати ҳозирча мавжуд эмас. Кейинроқ уриниб кўринг.
-nasiya-terms-title = 💳 <b>Рассрочка (насия савдо)</b>
-nasiya-terms-footer =
-    🧮 Ўз товарингиз учун «Калькулятор»да ҳисоблаб кўринг.
-    Шартларга рози бўлсангиз, «✅ Розиман» тугмасини босинг.
-btn-nasiya-agree = ✅ Розиман, давом этиш
-nasiya-terms-subtitle = 📋 <b>Шартлар:</b>
-nasiya-intro-footer =
-    🧮 Ўз товарингиз учун «Калькулятор»да ҳисоблаб кўринг.
-    Ариза бериш учун «📝 Ариза бериш» тугмасини босинг.
-btn-nasiya-apply = 📝 Ариза бериш
-btn-nasiya-calc = 🧮 Калькулятор
-nasiya-calc-ask =
-    🧮 <b>Насия калькулятори</b>
-
-    💰 Товар нархини сўмда ёзинг — ҳар бир муддат бўйича ойлик тўловни ҳисоблаб бераман.
-    Масалан: 5 000 000 ёки 5 млн
-nasiya-calc-title = 🧮 <b>Калькулятор</b>
-nasiya-calc-pick = 📅 Тўлов жадвалини кўриш учун муддатни танланг 👇
-nasiya-calc-plan =
-    🗓 <b>{ $months } ойлик тўлов жадвали</b>
-    📈 Устама: { $percent }% — { $markup } сўм
-    💵 Жами: <b>{ $total } сўм</b>
-nasiya-calc-row = { $n }-ой — { $sum } сўм
-nasiya-calc-note = ℹ️ Ҳисоб тахминий. Аниқ шартларни сотувчи тасдиқлайди.
-btn-nasiya-calc-apply = 📝 Шу ҳисоб билан ариза бериш
-nasiya-line-product = 📦 Товар: <b>{ $product }</b>
-nasiya-line-amount = 💰 Нархи: <b>{ $amount } сўм</b>
-nasiya-line-down = 💵 Бошланғич тўлов: <b>{ $down }</b>
-nasiya-line-rest = 🧾 Насияга қолади: <b>{ $rest } сўм</b>
-nasiya-down-sum = { $sum } сўм
-nasiya-down-none = йўқ
-nasiya-ask-down =
-    💵 Бошланғич тўлов қиласизми?
-    Суммани сўмда ёзинг (масалан: 1 000 000) ёки «➡️ Бошланғич тўловсиз» тугмасини босинг.
-nasiya-ask-down-min =
-    💵 Бошланғич тўлов — камида <b>{ $min } сўм</b> ({ $percent }%).
-    Суммани сўмда ёзинг ёки пастдаги тугмани босинг.
-btn-nasiya-no-down = ➡️ Бошланғич тўловсиз
-btn-nasiya-min-down = 💵 { $min } сўм (энг кам)
-btn-nasiya-change-down = 💵 Бошланғич тўловни ўзгартириш
-nasiya-down-invalid = ⚠️ Суммани рақамларда ёзинг, масалан: 1 000 000. Бошланғич тўловсиз бўлса — 0.
-nasiya-down-min = ⚠️ Бошланғич тўлов камида { $min } сўм бўлиши керак.
-nasiya-down-max = ⚠️ Бошланғич тўлов товар нархидан ({ $amount } сўм) кам бўлиши керак.
-nasiya-min-down-note = 💵 Бошланғич тўлов — нархнинг камида { $percent }%.
 nasiya-ask-product =
-    💳 <b>Насия</b>
+    💳 <b>Рассрочка (насия савдо)</b>
+
+    Бир нечта насия компанияларининг таклифларини ҳисоблаб, солиштириб бераман — ўзингизга қулайини танлайсиз.
 
     📦 Қайси товарни насияга олмоқчисиз? Номини ёзинг.
     Масалан: iPhone 15 Pro 256GB
@@ -183,51 +141,82 @@ nasiya-ask-amount =
     📦 Товар: <b>{ $product }</b>
 
     💰 Товар нархини сўмда ёзинг.
-    Масалан: 5 000 000
+    Масалан: 5 000 000 ёки 5 млн
 nasiya-amount-invalid = ⚠️ Нархни рақамларда ёзинг, масалан: 5 000 000
-nasiya-amount-min = ⚠️ Насия { $min } сўмдан бошланади. Бошқа сумма ёзинг.
-nasiya-amount-max = ⚠️ Насиянинг энг кўп суммаси { $max } сўм. Бошқа сумма ёзинг.
-nasiya-choose-term =
-    { $head }
-
-    📅 Неча ойга олмоқчисиз? Муддатни танланг:
-
-    { $table }
+nasiya-ask-down =
+    💵 Бошланғич тўлов қиласизми?
+    Суммани сўмда ёзинг (масалан: 1 000 000) ёки «➡️ Бошланғич тўловсиз» тугмасини босинг.
+btn-nasiya-no-down = ➡️ Бошланғич тўловсиз
+nasiya-down-invalid = ⚠️ Суммани рақамларда ёзинг, масалан: 1 000 000. Бошланғич тўловсиз бўлса — 0.
+nasiya-down-max = ⚠️ Бошланғич тўлов товар нархидан ({ $amount } сўм) кам бўлиши керак.
+nasiya-line-product = 📦 Товар: <b>{ $product }</b>
+nasiya-line-amount = 💰 Нархи: <b>{ $amount } сўм</b>
+nasiya-line-down = 💵 Бошланғич тўлов: <b>{ $down }</b>
+nasiya-line-rest = 🧾 Насияга қолади: <b>{ $rest } сўм</b>
+nasiya-down-sum = { $sum } сўм
+nasiya-down-none = йўқ
+nasiya-offers-title = 💳 <b>Насия таклифлари</b>
+nasiya-company-title = 🏦 <b>{ $company }</b>
+btn-nasiya-company = 🏦 { $company }
 nasiya-term-line = ▫️ { $months } ой — ойига <b>{ $monthly } сўм</b>
-btn-nasiya-term = 📅 { $months } ой
+nasiya-term-line-total = ▫️ { $months } ой — ойига <b>{ $monthly } сўм</b> (жами { $total } сўм)
+nasiya-term-compact = ▫️ { $months } ой — ойига { $monthly } сўм
+nasiya-company-min = ⚠️ Бу компанияда насия { $min } сўмдан бошланади
+nasiya-company-max = ⚠️ Бу компанияда насиянинг энг кўп суммаси { $max } сўм
+nasiya-company-down = ⚠️ Бошланғич тўлов камида { $min } сўм бўлиши керак
+nasiya-offers-pick = 👇 Компанияни танланг — шартлари ва тўлов графиги кўрсатилади.
+nasiya-offers-none = 😔 Бу нарх ва бошланғич тўлов билан мос таклиф йўқ. Бошланғич тўловни ёки нархни ўзгартириб кўринг.
+btn-nasiya-change-down = 💵 Бошланғич тўловни ўзгартириш
 btn-nasiya-change-amount = ✏️ Нархни ўзгартириш
+nasiya-company-gone = Бу компания ҳозир ариза қабул қилмаяпти — бошқасини танланг.
+nasiya-terms-subtitle = 📋 <b>Шартлар:</b>
+nasiya-terms-list = 📅 <b>Муддатлар:</b>
+nasiya-pick-term = 👇 Неча ойга олмоқчисиз? Муддатни танланг.
+btn-nasiya-term = 📅 { $months } ой
+btn-nasiya-other-companies = 🏦 Бошқа компаниялар
+nasiya-schedule-row = { $n }-ой — { $sum } сўм
 nasiya-summary =
-    💳 <b>Насия ҳисоб-китоби</b>
+    💳 <b>Насия аризаси</b>
 
+    🏦 Компания: <b>{ $company }</b>
     📦 Товар: <b>{ $product }</b>
     💰 Нархи: { $amount } сўм
     💵 Бошланғич тўлов: { $down }
     🧾 Насияга қолади: { $rest } сўм
     📅 Муддат: { $months } ой
-    📈 Устама: { $percent }% — { $markup } сўм
+    🗓 Ойлик тўлов: <b>{ $monthly } сўм</b>
     🧮 Жами тўлов: <b>{ $total } сўм</b>
-    🗓 Ойлик тўлов: <b>{ $monthly } сўм</b> × { $months } ой
+
+    📊 <b>Тўлов графиги:</b>
+    { $schedule }
+
     📞 Телефон: { $phone }
 
-    Тасдиқласангиз, аризангиз сотувчиларга юборилади.
+    «✅ Заказ бериш» ни боссангиз, ариза «{ $company }» га юборилади ва улар сиз билан боғланишади.
+btn-nasiya-order = ✅ Заказ бериш
 btn-nasiya-change-term = 📅 Муддатни ўзгартириш
-nasiya-plan-changed = Муддат шартлари ўзгарди — ҳисоб-китобни қайта текширинг.
-nasiya-sent = ✅ <b>#{ $id }</b> насия аризангиз қабул қилинди! Бироздан сўнг сотувчиларимиз сиз билан алоқага чиқади.
+nasiya-plan-changed = Компания шартлари ўзгарди — ҳисоб-китобни қайта текширинг.
+nasiya-sent = ✅ <b>#{ $id }</b> насия аризангиз «{ $company }» га юборилди! Бироздан сўнг сиз билан алоқага чиқишади.
 nasiya-cancelled = ❌ Насия аризаси бекор қилинди.
 nasiya-send-error = Аризани юбориб бўлмади. Админ хабардор қилинди, кейинроқ уриниб кўринг.
-nasiya-duplicate = Бу ариза сўнгги 24 соат ичида юборилган. Сотувчилар жавобини кутинг.
+nasiya-duplicate = Бу ариза шу компанияга сўнгги 24 соат ичида юборилган. Жавобини кутинг.
 my-nasiya-title = 💳 Насия аризалари
-my-nasiya-line = { $months } ой · ойига { $monthly } сўм
+my-nasiya-line = 🏦 { $company } · { $months } ой · ойига { $monthly } сўм
 btn-cancel-nasiya = ❌ Насия #{ $id } ни бекор қилиш
 nasiya-channel-order =
-    💳 <b>Насия заказ #{ $id }</b>
+    💳 <b>Насия заказ #{ $id }</b> · { $company }
 
     📦 <b>{ $product }</b>
     💰 Нархи: { $amount } сўм
     💵 Бошланғич тўлов: { $down }
+    🧾 Насияга қолади: { $rest } сўм
     📅 Муддат: { $months } ой (устама { $percent }%)
-    💵 Жами: { $total } сўм
     🗓 Ойлик тўлов: { $monthly } сўм
+    🧮 Жами: { $total } сўм
+
+    📊 Тўлов графиги:
+    { $schedule }
+
     📞 { $phone }
     👤 { $client } · ID: <code>{ $userId }</code>
 nasiya-channel-cancelled = ❌ Мижоз насия аризасини бекор қилди

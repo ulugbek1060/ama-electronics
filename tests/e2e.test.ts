@@ -86,7 +86,7 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     const { createBot } = await import("../src/app.ts");
     ({ prisma } = await import("../src/db.ts"));
 
-    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users, channel_members, channel_events, nasiya_orders, nasiya_plans, nasiya_conditions RESTART IDENTITY CASCADE`);
+    await prisma.$executeRawUnsafe(`TRUNCATE orders, join_requests, user_state, admins, groups, settings, users, channel_members, channel_events, nasiya_orders, nasiya_plans, nasiya_conditions, nasiya_companies RESTART IDENTITY CASCADE`);
     await prisma.category.updateMany({ data: { isActive: true } });
     smartId = (await prisma.category.findUnique({ where: { slug: "smartfon" } })).id;
     noutbukId = (await prisma.category.findUnique({ where: { slug: "noutbuk" } })).id;
@@ -353,340 +353,261 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     await send({ chat_member: { ...member(STRANGER, "member"), chat: { id: -100999, type: "channel", title: "Boshqa" } } });
     expect(await prisma.channelEvent.count()).toBe(4);
   });
-  // ───────────── Nasiya ─────────────
+  // ───────────── Nasiya: bir nechta kompaniya ─────────────
 
-  const NCH = -1005555555555; // nasiya kanali
+  const NCH = -1005555555555; // «Alif» kompaniyasi kanali
+  const NCH2 = -1006666666666; // «Uzum» kompaniyasi kanali
   const CLIENT3 = 113; // telefonsiz yangi mijoz
   const nasiyaSvc = () => import("../src/services/nasiya.ts");
   const kbData = (p: any) => (p.reply_markup?.inline_keyboard ?? []).flat().map((b: any) => b.callback_data ?? b.url);
+  const lastKb = () => kbData([...calls].reverse().find((x) => x.method === "sendMessage" || x.method === "editMessageText")!.payload);
+  let alif: number;
+  let uzum: number;
 
-  it("nasiya: o'chiq bo'lsa ko'rinmaydi; kanal /link orqali ulanadi", async () => {
+  it("nasiya: o'chiq bo'lsa ko'rinmaydi; har bir kompaniya kanali /link yoki admin qilish orqali ulanadi", async () => {
     calls = [];
     await text(CLIENT, "💳 Rasrochka (nasiya savdo)");
     expect(shown()).toContain("hozircha mavjud emas");
 
+    alif = (await prisma.nasiyaCompany.create({ data: { name: "Alif", sortOrder: 10 } })).id;
+    uzum = (await prisma.nasiyaCompany.create({ data: { name: "Uzum", sortOrder: 20, minDownPercent: 30 } })).id;
+    await prisma.nasiyaPlan.createMany({
+      data: [
+        { companyId: alif, months: 6, percent: 20 },
+        { companyId: alif, months: 3, percent: 10 },
+        { companyId: alif, months: 12, percent: 38, isActive: false },
+        { companyId: uzum, months: 6, percent: 30 },
+        { companyId: uzum, months: 12, percent: 50 },
+      ],
+    });
+    await prisma.nasiyaCondition.createMany({
+      data: [
+        { companyId: uzum, text: "Pasport <shart>", sortOrder: 20 },
+        { companyId: uzum, text: "18 yoshdan katta", sortOrder: 10 },
+        { companyId: alif, text: "Alif sharti", sortOrder: 10 },
+      ],
+    });
+
+    // 1-usul: kanalda /link → bo'limlar + har bir nasiya kompaniyasi
     await send({
       channel_post: {
         message_id: ++msgId,
         date: 0,
-        chat: { id: NCH, type: "channel", title: "Nasiya sotuvchilar" },
+        chat: { id: NCH, type: "channel", title: "Alif nasiya" },
         text: "/link",
         entities: [{ type: "bot_command", offset: 0, length: 5 }],
       },
     });
-    expect(kbData(last("sendMessage", NCH)!.payload)).toContain("lkn");
-    await cb(SELLER, "lkn", NCH);
+    expect(kbData(last("sendMessage", NCH)!.payload)).toEqual(expect.arrayContaining([`lkn:${alif}`, `lkn:${uzum}`]));
+    await cb(SELLER, `lkn:${alif}`, NCH);
     expect(alert().text).toContain("Faqat bot admini");
-    await cb(ADMIN, "lkn", NCH);
-    expect(last("sendMessage", ADMIN)!.payload.text).toContain("Nasiya zakazlari uchun ulandi");
-    const { nasiyaConfig, nasiyaAvailability } = await nasiyaSvc();
-    expect((await nasiyaConfig()).channel).toMatchObject({ chatId: BigInt(NCH), botIsAdmin: true });
-    expect(await nasiyaAvailability()).toBe("disabled");
+    await cb(ADMIN, "lkn", NCH); // eski tugma
+    expect(alert().show_alert).toBe(true);
+    await cb(ADMIN, `lkn:${alif}`, NCH);
+    expect(last("sendMessage", ADMIN)!.payload.text).toContain("Nasiya: «Alif» uchun ulandi");
+    expect(await prisma.nasiyaCompany.findUnique({ where: { id: alif } })).toMatchObject({ channelChatId: BigInt(NCH), botIsAdmin: true });
 
+    // 2-usul: botni kanalga admin qilish → bot adminiga tanlov
+    const member = (status: string) => ({ status, user: { id: BOT_ID, is_bot: true, first_name: "Ama" } });
+    calls = [];
+    await send({
+      my_chat_member: {
+        chat: { id: NCH2, type: "channel", title: "Uzum nasiya" },
+        from: user(ADMIN),
+        date: 0,
+        old_chat_member: member("left"),
+        new_chat_member: member("administrator"),
+      },
+    });
+    expect(kbData(last("sendMessage", ADMIN)!.payload)).toContain(`lcn:${uzum}:${NCH2}`);
+    await cb(ADMIN, `lcn:${NCH2}`); // eski xabardagi kompaniyasiz tugma
+    expect(alert()).toMatchObject({ text: expect.stringContaining("eskirgan"), show_alert: true });
+    await cb(ADMIN, `lcn:${uzum}:${NCH2}`);
+    expect(shown()).toContain("Nasiya: «Uzum» uchun ulandi");
+    expect(await prisma.nasiyaCompany.findUnique({ where: { id: uzum } })).toMatchObject({ channelChatId: BigInt(NCH2), botIsAdmin: true });
+
+    const { nasiyaAvailability } = await nasiyaSvc();
+    expect(await nasiyaAvailability()).toBe("disabled");
     calls = [];
     await text(CLIENT, "/start");
     expect(last("sendPhoto", CLIENT)!.payload.reply_markup.keyboard.flat().map((b: any) => b.text)).not.toContain("💳 Rasrochka (nasiya savdo)");
   });
 
-  it("nasiya: admin yoqadi, shartlar va muddatlar — tugma paydo bo'ladi", async () => {
+  it("nasiya: admin yoqadi — tugma paydo bo'ladi", async () => {
     const { setNasiyaEnabled, nasiyaAvailability } = await nasiyaSvc();
     await setNasiyaEnabled(true);
-    expect(await nasiyaAvailability()).toBe("no_plans");
-    await prisma.nasiyaPlan.createMany({
-      data: [
-        { months: 6, percent: 20 },
-        { months: 3, percent: 10 },
-        { months: 12, percent: 38, isActive: false },
-      ],
-    });
-    await prisma.nasiyaCondition.createMany({
-      data: [
-        { text: "Pasport <shart>", sortOrder: 20 },
-        { text: "18 yoshdan katta", sortOrder: 10 },
-      ],
-    });
     expect(await nasiyaAvailability()).toBe("ok");
     calls = [];
     await text(CLIENT, "/start");
     expect(last("sendPhoto", CLIENT)!.payload.reply_markup.keyboard.flat().map((b: any) => b.text)).toContain("💳 Rasrochka (nasiya savdo)");
   });
 
-  it("nasiya: shartlar → tovar → narx → muddat → hisob → tasdiq → kanal", async () => {
-    calls = [];
-    await text(CLIENT, "💳 Nasiya");
-    let txt = shown();
-    expect(txt).toContain("Shartlar:");
-    expect(txt.indexOf("<b>1.</b> 18 yoshdan katta")).toBeGreaterThan(0); // tartib raqami — admin belgilagan tartibda
-    expect(txt).toContain("<b>2.</b> Pasport &lt;shart&gt;");
-    await cb(CLIENT, "n:ok");
-    expect(shown()).toContain("Qaysi tovarni");
-    await text(CLIENT, "S");
-    expect(shown()).toContain("2 dan 200");
-    await text(CLIENT, "Samsung  S24");
-    expect(shown()).toContain("Tovar narxini");
-    await text(CLIENT, "besh million");
-    expect(shown()).toContain("raqamlarda");
-    await text(CLIENT, "5 000 000");
-    expect(shown()).toContain("Boshlang'ich to'lov qilasizmi");
-    expect(kbData(last("sendMessage", CLIENT)!.payload)).toEqual(["n:d0", "n:a", "m"]);
-    calls = [];
-    await cb(CLIENT, "n:d0");
-    const terms = last("editMessageText", CLIENT)!.payload;
-    expect(terms.text).toContain("Samsung S24");
-    expect(terms.text).toContain("3 oy — oyiga <b>1 833 334 so'm</b>"); // 5 500 000 / 3
-    expect(terms.text).toContain("6 oy — oyiga <b>1 000 000 so'm</b>"); // 6 000 000 / 6
-    expect(terms.text).not.toContain("12 oy"); // o'chirilgan muddat ko'rinmaydi
-    expect(terms.text.indexOf("3 oy")).toBeLessThan(terms.text.indexOf("6 oy"));
-    expect(kbData(terms)).toEqual(expect.arrayContaining(["n:t:3", "n:t:6", "n:d", "n:a", "m"]));
-    expect(terms.text).toContain("Boshlang'ich to'lov: <b>yo'q</b>");
-
-    await cb(CLIENT, "n:t:12");
-    expect(alert()).toMatchObject({ text: expect.stringContaining("o'zgardi"), show_alert: true });
-    await cb(CLIENT, "n:t:6");
-    txt = shown();
-    expect(txt).toContain("Muddat: 6 oy");
-    expect(txt).toContain("Ustama: 20% — 1 000 000 so'm");
-    expect(txt).toContain("Jami to'lov: <b>6 000 000 so'm</b>");
-    expect(txt).toContain("Oylik to'lov: <b>1 000 000 so'm</b> × 6 oy");
-    expect(kbData(last("editMessageText", CLIENT)!.payload)).toEqual(["n:y", "n:b", "n:x"]);
-
-    // admin shu orada foizni o'zgartirdi — mijoz yangi hisobni ko'rib, qayta tasdiqlaydi
-    await prisma.nasiyaPlan.update({ where: { months: 6 }, data: { percent: 25 } });
-    calls = [];
-    await cb(CLIENT, "n:y");
-    expect(alert().show_alert).toBe(true);
-    expect(last("sendMessage", NCH)).toBeUndefined();
-    expect(shown()).toContain("Ustama: 25% — 1 250 000 so'm");
-    expect(shown()).toContain("Oylik to'lov: <b>1 041 667 so'm</b>");
-
-    calls = [];
-    await cb(CLIENT, "n:y");
-    const post = last("sendMessage", NCH)!.payload;
-    expect(post.text).toContain("Nasiya zakaz #1");
-    expect(post.text).toContain("Samsung S24");
-    expect(post.text).toContain("Narxi: 5 000 000 so'm");
-    expect(post.text).toContain("6 oy (ustama 25%)");
-    expect(post.text).toContain("Jami: 6 250 000 so'm");
-    expect(post.text).toContain("Oylik to'lov: 1 041 667 so'm");
-    expect(post.text).toContain(`+99890${CLIENT}0000`);
-    expect(post.reply_markup.inline_keyboard).toEqual([[{ text: "📞 Mijoz bilan bog'lanish", url: `https://t.me/user${CLIENT}` }]]);
-    expect(shown()).toContain("#1</b> nasiya arizangiz qabul qilindi");
-
-    const o = await prisma.nasiyaOrder.findUnique({ where: { id: 1 } });
-    expect(o).toMatchObject({ status: "new", amount: 5000000n, months: 6, percent: 25, total: 6250000n, monthly: 1041667n, channelChatId: BigInt(NCH) });
-    expect(o.channelMessageId).toBeTruthy();
-    expect(await prisma.userState.findUnique({ where: { userId: BigInt(CLIENT) } })).toBeNull();
-  });
-
-  it("nasiya: bekor qilish, takroriy ariza, eski tugma", async () => {
-    // tasdiqlashdan oldin bekor qilish — hech narsa yuborilmaydi
-    await text(CLIENT, "💳 Nasiya");
-    await cb(CLIENT, "n:ok");
-    await text(CLIENT, "Samsung S24");
-    await text(CLIENT, "5000000");
-    await cb(CLIENT, "n:d0");
-    await cb(CLIENT, "n:t:6");
-    calls = [];
-    await cb(CLIENT, "n:x");
-    expect(shown()).toContain("bekor qilindi");
-    expect(last("sendMessage", NCH)).toBeUndefined();
-    // eski xabardagi «Tasdiqlash» — holat yo'q, ariza yaratilmaydi
-    await cb(CLIENT, "n:y");
-    expect(await prisma.nasiyaOrder.count()).toBe(1);
-
-    // xuddi shu tovar va summa 24 soat ichida — rad etiladi
-    await text(CLIENT, "💳 Nasiya");
-    await cb(CLIENT, "n:ok");
-    await text(CLIENT, "samsung s24");
-    await text(CLIENT, "5 mln");
-    await cb(CLIENT, "n:d0");
-    await cb(CLIENT, "n:t:3");
-    calls = [];
-    await cb(CLIENT, "n:y");
-    expect(alert().text).toContain("24 soat");
-    expect(await prisma.nasiyaOrder.count()).toBe(1);
-    // tasdiqlash bosqichida yangi narx yozilsa — muddatlar qayta hisoblanadi
-    await text(CLIENT, "3 000 000");
-    expect(shown()).toContain("Boshlang'ich to'lov qilasizmi");
-    await text(CLIENT, "0");
-    expect(shown()).toContain("3 oy — oyiga <b>1 100 000 so'm</b>");
-    await cb(CLIENT, "m");
-  });
-
-  it("nasiya: «Mening zakazlarim» da ko'rinadi va bekor qilinadi", async () => {
-    calls = [];
-    await text(CLIENT, "📋 Mening zakazlarim");
-    expect(shown()).toContain("Nasiya arizalari");
-    expect(shown()).toContain("Samsung S24 · 5 000 000");
-    expect(shown()).toContain("6 oy · oyiga 1 041 667 so'm");
-    expect(kbData(last("sendMessage", CLIENT)!.payload)).toContain("nx:1");
-
-    await cb(CLIENT2, "nx:1"); // begona mijoz bekor qila olmaydi (CLIENT2 — rus tilida)
-    expect(alert().text).toContain("не найден");
-    calls = [];
-    await cb(CLIENT, "nx:1");
-    const edit = last("editMessageText", NCH)!.payload;
-    expect(edit.text).toContain("bekor qildi");
-    expect(edit.reply_markup).toBeUndefined();
-    expect((await prisma.nasiyaOrder.findUnique({ where: { id: 1 } })).status).toBe("cancelled");
-    await cb(CLIENT, "nx:1");
-    expect(alert().text).toContain("topilmadi");
-  });
-
-  it("nasiya: summa chegarasi va «5 mln» yozuvi", async () => {
-    const { setNasiyaLimits } = await nasiyaSvc();
-    await setNasiyaLimits(1_000_000, 50_000_000);
-    await text(CLIENT, "💳 Nasiya");
-    await cb(CLIENT, "n:ok");
-    await text(CLIENT, "MacBook Air");
-    await text(CLIENT, "500 000");
-    expect(shown()).toContain("1 000 000 so'mdan boshlanadi");
-    await text(CLIENT, "60 mln");
-    expect(shown()).toContain("50 000 000 so'm");
-    await text(CLIENT, "12,5 mln");
-    expect(shown()).toContain("Narxi: <b>12 500 000 so'm</b>");
-    await setNasiyaLimits(0, 0);
-    await cb(CLIENT, "m");
-  });
-
-  it("nasiya: shartlardan keyin taxminiy hisob yo'q; kalkulyator → jadval → shu hisob bilan ariza", async () => {
+  it("nasiya: tovar → narx → boshlang'ich → barcha kompaniyalar (foizsiz) → kompaniya → muddat → grafik → zakaz → kompaniya kanali", async () => {
     calls = [];
     await text(CLIENT, "💳 Rasrochka (nasiya savdo)");
-    let txt = shown();
-    expect(txt).toContain("Shartlar:");
-    expect(txt).not.toContain("Taxminiy");
-    expect(txt).not.toContain("oyiga");
-    expect(kbData(last("sendMessage", CLIENT)!.payload)).toEqual(["n:ok", "n:c", "m"]);
-
-    await cb(CLIENT, "n:c");
-    expect(shown()).toContain("Nasiya kalkulyatori");
-    await text(CLIENT, "qimmat");
-    expect(shown()).toContain("raqamlarda");
-    calls = [];
-    await text(CLIENT, "1 000 000");
-    txt = shown();
-    expect(txt).toContain("3 oy — oyiga <b>366 667 so'm</b>");
-    expect(txt).toContain("muddatni tanlang");
-    let kb = kbData(last("sendMessage", CLIENT)!.payload);
-    expect(kb).toEqual(expect.arrayContaining(["n:ct:3", "n:ct:6", "n:c", "n", "m"]));
-    expect(kb).not.toContain("n:cy");
-
-    await cb(CLIENT, "n:ct:12");
-    expect(alert()).toMatchObject({ text: expect.stringContaining("o'zgardi"), show_alert: true });
-    await cb(CLIENT, "n:ct:3");
-    txt = shown();
-    expect(txt).toContain("3 oylik to'lov jadvali");
-    expect(txt).toContain("Jami: <b>1 100 000 so'm</b>");
-    expect(txt).toContain("1-oy — 366 667 so'm");
-    expect(txt).toContain("3-oy — 366 666 so'm"); // yig'indi aniq jamiga teng
-    kb = kbData(last("editMessageText", CLIENT)!.payload);
-    expect(kb).toContain("n:cy");
-    expect(last("editMessageText", CLIENT)!.payload.reply_markup.inline_keyboard[0][0].text).toBe("✅ 3 oy");
-
-    // jadval ochiq turganda yangi narx — tanlangan muddat saqlanadi
-    await text(CLIENT, "2 mln");
-    expect(shown()).toContain("Jami: <b>2 200 000 so'm</b>");
-    expect(shown()).toContain("1-oy — 733 334 so'm");
-
-    await cb(CLIENT, "n:cy");
-    expect(shown()).toContain("Qaysi tovarni");
-    expect(kbData(last("editMessageText", CLIENT)!.payload)).toContain("n:cb");
-    await text(CLIENT, "Redmi Note 13");
-    txt = shown();
-    expect(txt).toContain("Redmi Note 13");
-    expect(txt).toContain("Narxi: 2 000 000 so'm");
-    expect(txt).toContain("Muddat: 3 oy");
-    calls = [];
-    await cb(CLIENT, "n:y");
-    expect(last("sendMessage", NCH)!.payload.text).toContain("Redmi Note 13");
-    expect(await prisma.nasiyaOrder.findFirst({ where: { product: "Redmi Note 13" } })).toMatchObject({ amount: 2000000n, months: 3, total: 2200000n });
-
-    // shartlar yo'q — kirish ekrani: «Ariza berish» va kalkulyator
-    const conds = await prisma.nasiyaCondition.findMany();
-    await prisma.nasiyaCondition.deleteMany();
-    calls = [];
-    await text(CLIENT, "💳 Rasrochka (nasiya savdo)");
-    expect(shown()).not.toContain("Shartlar:");
-    expect(last("sendMessage", CLIENT)!.payload.reply_markup.inline_keyboard[0][0].text).toBe("📝 Ariza berish");
-    await prisma.nasiyaCondition.createMany({ data: conds.map(({ text, sortOrder }) => ({ text, sortOrder })) });
-    await cb(CLIENT, "m");
-  });
-
-  it("nasiya: boshlang'ich to'lov — ixtiyoriy summa, admin eng kam foizi, kalkulyatorda ham", async () => {
-    await text(CLIENT, "💳 Rasrochka (nasiya savdo)");
-    await cb(CLIENT, "n:ok");
-    await text(CLIENT, "Galaxy S24 Ultra");
-    await text(CLIENT, "10 000 000");
-    await text(CLIENT, "ko'p");
-    expect(shown()).toContain("raqamlarda");
+    expect(shown()).toContain("Qaysi tovarni nasiyaga olmoqchisiz");
+    await text(CLIENT, "iPhone 15 Pro");
+    expect(shown()).toContain("Tovar narxini so'mda yozing");
+    await text(CLIENT, "arzon");
+    expect(shown()).toContain("Narxni raqamlarda yozing");
     await text(CLIENT, "10 mln");
-    expect(shown()).toContain("narxidan (10 000 000 so'm) kam");
-    calls = [];
+    expect(shown()).toContain("Boshlang'ich to'lov qilasizmi");
+    expect(lastKb()).toEqual(["n:d0", "n:a", "m"]);
+    await text(CLIENT, "10 000 000");
+    expect(shown()).toContain("tovar narxidan (10 000 000 so'm) kam bo'lishi kerak");
     await text(CLIENT, "2 000 000");
-    let txt = shown();
-    expect(txt).toContain("Boshlang'ich to'lov: <b>2 000 000 so'm</b>");
-    expect(txt).toContain("Nasiyaga qoladi: <b>8 000 000 so'm</b>");
-    expect(txt).toContain("3 oy — oyiga <b>2 933 334 so'm</b>"); // (8 000 000 + 10%) / 3
-    await cb(CLIENT, "n:t:3");
-    txt = shown();
-    expect(txt).toContain("Boshlang'ich to'lov: 2 000 000 so'm");
-    expect(txt).toContain("Nasiyaga qoladi: 8 000 000 so'm");
-    expect(txt).toContain("Ustama: 10% — 800 000 so'm");
-    expect(txt).toContain("Jami to'lov: <b>10 800 000 so'm</b>");
-    expect(txt).toContain("Oylik to'lov: <b>2 933 334 so'm</b> × 3 oy");
 
-    // admin shu orada eng kam boshlang'ich to'lovni 30% qildi — tasdiqlashda qayta so'raladi
-    const { setNasiyaMinDown } = await nasiyaSvc();
-    await setNasiyaMinDown(30);
-    calls = [];
-    await cb(CLIENT, "n:y");
+    // barcha kompaniyalar takliflari
+    let txt = shown();
+    expect(txt).toContain("Nasiya takliflari");
+    expect(txt).toContain("Nasiyaga qoladi: <b>8 000 000 so'm</b>");
+    expect(txt).toContain("🏦 <b>Alif</b>\n▫️ 3 oy — oyiga <b>2 933 334 so'm</b>\n▫️ 6 oy — oyiga <b>1 600 000 so'm</b>"); // 8 000 000 × 1.1 / 3; × 1.2 / 6
+    expect(txt).not.toContain("12 oy — oyiga <b>"); // Alifda 12 oy o'chiq, Uzum esa bu boshlang'ich bilan bermaydi
+    expect(txt).toContain("🏦 <b>Uzum</b>\n⚠️ Boshlang'ich to'lov kamida 3 000 000 so'm");
+    expect(txt).not.toContain("%"); // foizlar mijozga ko'rsatilmaydi
+    expect(lastKb()).toEqual([`n:k:${alif}`, "n:d", "n:a", "m"]);
+    await cb(CLIENT, `n:k:${uzum}`); // mos kelmaydigan kompaniya (eski tugma)
     expect(alert()).toMatchObject({ text: expect.stringContaining("kamida 3 000 000"), show_alert: true });
-    expect(shown()).toContain("kamida <b>3 000 000 so'm</b> (30%)");
-    expect(kbData(last("editMessageText", CLIENT)!.payload)).toEqual(["n:dm", "n:a", "m"]);
-    await cb(CLIENT, "n:d0"); // eski tugma: boshlang'ich to'lovsiz endi mumkin emas
-    expect(alert().show_alert).toBe(true);
-    await cb(CLIENT, "n:dm");
-    await cb(CLIENT, "n:t:6");
+
+    // boshlang'ich to'lovni oshiradi — Uzum ham ochiladi
+    await cb(CLIENT, "n:d");
+    await text(CLIENT, "3 000 000");
+    txt = shown();
+    expect(txt).toContain("▫️ 6 oy — oyiga <b>1 516 667 so'm</b>\n▫️ 12 oy — oyiga <b>875 000 so'm</b>"); // 7 000 000 × 1.3 / 6; × 1.5 / 12
+    expect(lastKb()).toEqual([`n:k:${alif}`, `n:k:${uzum}`, "n:d", "n:a", "m"]);
+
+    // kompaniya: shartlar va muddatlar (oylik + jami)
+    await cb(CLIENT, `n:k:${uzum}`);
+    txt = shown();
+    expect(txt).toContain("🏦 <b>Uzum</b>");
+    expect(txt.indexOf("<b>1.</b> 18 yoshdan katta")).toBeGreaterThan(0);
+    expect(txt).toContain("<b>2.</b> Pasport &lt;shart&gt;");
+    expect(txt).not.toContain("Alif sharti");
+    expect(txt).toContain("6 oy — oyiga <b>1 516 667 so'm</b> (jami 12 100 000 so'm)");
+    expect(txt).not.toContain("%");
+    expect(lastKb()).toEqual([`n:t:${uzum}:6`, `n:t:${uzum}:12`, "n:o", "m"]);
+
+    // muddat: to'lov grafigi
+    await cb(CLIENT, `n:t:${uzum}:12`);
+    txt = shown();
+    expect(txt).toContain("Kompaniya: <b>Uzum</b>");
+    expect(txt).toContain("Oylik to'lov: <b>875 000 so'm</b>");
+    expect(txt).toContain("Jami to'lov: <b>13 500 000 so'm</b>"); // 3 000 000 + 7 000 000 × 1.5
+    expect(txt).toContain("1-oy — 875 000 so'm");
+    expect(txt).toContain("12-oy — 875 000 so'm");
+    expect(txt).not.toContain("%");
+    expect(lastKb()).toEqual(["n:y", `n:k:${uzum}`, "n:o", "n:x"]);
+
+    // admin shu orada foizni o'zgartirdi — mijoz yangi hisobni ko'rib tasdiqlaydi
+    await prisma.nasiyaPlan.updateMany({ where: { companyId: uzum, months: 12 }, data: { percent: 40 } });
     calls = [];
     await cb(CLIENT, "n:y");
-    const post = last("sendMessage", NCH)!.payload.text;
-    expect(post).toContain("Boshlang'ich to'lov: 3 000 000 so'm");
-    expect(post).toContain("Jami: 11 750 000 so'm"); // 3 000 000 + 7 000 000 × 1.25
-    expect(post).toContain("Oylik to'lov: 1 458 334 so'm");
-    expect(await prisma.nasiyaOrder.findFirst({ where: { product: "Galaxy S24 Ultra" } })).toMatchObject({
+    expect(alert()).toMatchObject({ text: expect.stringContaining("shartlari o'zgardi"), show_alert: true });
+    expect(shown()).toContain("Oylik to'lov: <b>816 667 so'm</b>"); // 7 000 000 × 1.4 / 12
+    expect(calls.some((c) => c.method === "sendMessage" && (c.payload.chat_id === NCH || c.payload.chat_id === NCH2))).toBe(false);
+
+    calls = [];
+    await cb(CLIENT, "n:y");
+    const post = last("sendMessage", NCH2)!.payload;
+    expect(post.text).toContain("Nasiya zakaz #1</b> · Uzum");
+    expect(post.text).toContain("iPhone 15 Pro");
+    expect(post.text).toContain("Boshlang'ich to'lov: 3 000 000 so'm");
+    expect(post.text).toContain("12 oy (ustama 40%)");
+    expect(post.text).toContain("Jami: 12 800 000 so'm");
+    expect(post.text).toContain("1-oy — 816 667 so'm");
+    expect(post.text).toContain("12-oy — 816 666 so'm"); // grafik yig'indisi aniq 9 800 000
+    expect(post.reply_markup.inline_keyboard[0][0].url).toBe("https://t.me/user111"); // «📞 Mijoz bilan bog'lanish»
+    expect(last("sendMessage", NCH)).toBeUndefined(); // boshqa kompaniyaga bormaydi
+    expect(shown()).toContain("#1</b> nasiya arizangiz «Uzum» ga yuborildi");
+    expect(await prisma.nasiyaOrder.findUnique({ where: { id: 1 } })).toMatchObject({
+      companyId: uzum,
+      companyName: "Uzum",
       amount: 10000000n,
       downPayment: 3000000n,
-      total: 11750000n,
-      monthly: 1458334n,
+      months: 12,
+      percent: 40,
+      total: 12800000n,
+      monthly: 816667n,
+      channelChatId: BigInt(NCH2),
     });
+  });
 
-    // kirish ekrani: eng kam boshlang'ich to'lov eslatmasi
-    calls = [];
+  it("nasiya: shu kompaniyaga takroriy ariza rad etiladi, boshqasiga mumkin; eski tugma ta'sirsiz", async () => {
     await text(CLIENT, "💳 Rasrochka (nasiya savdo)");
-    expect(shown()).toContain("narxning kamida 30%");
+    await text(CLIENT, "iPhone 15 Pro");
+    await text(CLIENT, "10 000 000");
+    await text(CLIENT, "3 mln");
+    await cb(CLIENT, `n:k:${uzum}`);
+    await cb(CLIENT, `n:t:${uzum}:6`);
+    await cb(CLIENT, "n:y");
+    expect(alert()).toMatchObject({ text: expect.stringContaining("24 soat"), show_alert: true });
+    expect(await prisma.nasiyaOrder.count()).toBe(1);
 
-    // kalkulyator: avtomatik eng kam boshlang'ich, o'zgartirish mumkin
-    await cb(CLIENT, "n:c");
-    await text(CLIENT, "1 000 000");
-    expect(shown()).toContain("Boshlang'ich to'lov: <b>300 000 so'm</b>");
-    await cb(CLIENT, "n:ct:3");
-    expect(shown()).toContain("1-oy — 256 667 so'm"); // 700 000 × 1.1 / 3
-    expect(shown()).toContain("Jami: <b>1 070 000 so'm</b>");
-    await cb(CLIENT, "n:cd");
-    expect(shown()).toContain("kamida <b>300 000 so'm</b>");
-    await text(CLIENT, "100 000");
-    expect(shown()).toContain("kamida 300 000 so'm");
-    await text(CLIENT, "500 000");
-    expect(shown()).toContain("1-oy — 183 334 so'm"); // 500 000 × 1.1 / 3, muddat saqlangan
-    await setNasiyaMinDown(0);
-    await cb(CLIENT, "n:cd");
+    await cb(CLIENT, "n:o");
+    await cb(CLIENT, `n:k:${alif}`);
+    expect(shown()).toContain("Alif sharti");
+    await cb(CLIENT, `n:t:${alif}:12`); // o'chiq muddat
+    expect(alert().show_alert).toBe(true);
+    await cb(CLIENT, `n:t:${alif}:3`);
+    calls = [];
+    await cb(CLIENT, "n:y");
+    expect(last("sendMessage", NCH)!.payload.text).toContain("Nasiya zakaz #2</b> · Alif");
+    expect(await prisma.nasiyaOrder.count()).toBe(2);
+    calls = [];
+    await cb(CLIENT, "n:y"); // ikki marta bosish
+    expect(await prisma.nasiyaOrder.count()).toBe(2);
+    expect(calls.some((c) => c.method === "sendMessage")).toBe(false);
+  });
+
+  it("nasiya: «Mening zakazlarim» da kompaniya bilan ko'rinadi va bekor qilinadi", async () => {
+    calls = [];
+    await text(CLIENT, "/my");
+    expect(shown()).toContain("Nasiya arizalari");
+    expect(shown()).toContain("🏦 Uzum · 12 oy · oyiga 816 667 so'm");
+    expect(kbData(last("sendMessage", CLIENT)!.payload)).toContain("nx:1");
+    calls = [];
+    await cb(CLIENT, "nx:1");
+    const edit = last("editMessageText", NCH2)!.payload;
+    expect(edit.text).toContain("Mijoz nasiya arizasini bekor qildi");
+    expect(edit.reply_markup).toBeUndefined();
+    expect((await prisma.nasiyaOrder.findUnique({ where: { id: 1 } })).status).toBe("cancelled");
+  });
+
+  it("nasiya: kompaniya chegaralari — mos taklif yo'q", async () => {
+    await prisma.nasiyaCompany.update({ where: { id: alif }, data: { maxAmount: 5_000_000n } });
+    await text(CLIENT, "💳 Rasrochka (nasiya savdo)");
+    await text(CLIENT, "MacBook Pro");
+    await text(CLIENT, "20 mln");
     await cb(CLIENT, "n:d0");
-    expect(shown()).toContain("Boshlang'ich to'lov: <b>yo'q</b>");
-    expect(shown()).toContain("1-oy — 366 667 so'm");
+    const txt = shown();
+    expect(txt).toContain("Boshlang'ich to'lov: <b>yo'q</b>");
+    expect(txt).toContain("🏦 <b>Alif</b>\n⚠️ Bu kompaniyada nasiyaning eng ko'p summasi 5 000 000 so'm");
+    expect(txt).toContain("🏦 <b>Uzum</b>\n⚠️ Boshlang'ich to'lov kamida 6 000 000 so'm");
+    expect(txt).toContain("mos taklif yo'q");
+    expect(lastKb()).toEqual(["n:d", "n:a", "m"]);
+    // narxni o'zgartirish → boshlang'ich to'lov qayta so'raladi
+    await cb(CLIENT, "n:a");
+    await text(CLIENT, "4 000 000");
+    await text(CLIENT, "0");
+    expect(lastKb()).toEqual([`n:k:${alif}`, "n:d", "n:a", "m"]);
+    await prisma.nasiyaCompany.update({ where: { id: alif }, data: { maxAmount: 0n } });
     await cb(CLIENT, "m");
   });
 
-  it("nasiya: telefonsiz mijozdan avval raqam so'raladi, keyin shartlar", async () => {
+  it("nasiya: avvalgi versiya tugmalari va bosqichlari — nasiya boshidan", async () => {
+    calls = [];
+    await cb(CLIENT, "n:ok");
+    expect(shown()).toContain("Qaysi tovarni nasiyaga olmoqchisiz");
+    await cb(CLIENT, "n:ct:3");
+    expect(shown()).toContain("Qaysi tovarni nasiyaga olmoqchisiz");
+    await prisma.userState.update({ where: { userId: BigInt(CLIENT) }, data: { step: "n_calc_term", data: { amount: 1000000 } } });
+    calls = [];
+    await text(CLIENT, "5000000");
+    expect(shown()).toContain("Qaysi tovarni nasiyaga olmoqchisiz");
+    await cb(CLIENT, "m");
+  });
+
+  it("nasiya: telefonsiz mijozdan avval raqam so'raladi, keyin tovar nomi", async () => {
     await text(CLIENT3, "/start");
     await cb(CLIENT3, "lang:uz");
     calls = [];
@@ -696,26 +617,37 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     await contact(CLIENT3);
     const saved = calls.find((c) => c.method === "sendMessage" && c.payload.text === "✅ Raqam saqlandi")!.payload;
     expect(saved.reply_markup.keyboard.flat().map((b: any) => b.text)).toContain("💳 Rasrochka (nasiya savdo)");
-    expect(shown()).toContain("Shartlar:");
+    expect(shown()).toContain("Qaysi tovarni nasiyaga olmoqchisiz");
   });
 
-  it("nasiya: bot kanalda huquqini yo'qotsa — adminga xabar, mijozga «mavjud emas»", async () => {
-    calls = [];
+  it("nasiya: bot kompaniya kanalida huquqini yo'qotsa — adminga xabar, kompaniya ko'rsatilmaydi", async () => {
     const member = (status: string) => ({ status, user: { id: BOT_ID, is_bot: true, first_name: "Ama" } });
-    await send({
-      my_chat_member: {
-        chat: { id: NCH, type: "channel", title: "Nasiya sotuvchilar" },
-        from: user(ADMIN),
-        date: 0,
-        old_chat_member: member("administrator"),
-        new_chat_member: member("left"),
-      },
-    });
-    expect(last("sendMessage", ADMIN)!.payload.text).toContain("nasiya kanali");
+    const lose = (chat: number, title: string) =>
+      send({
+        my_chat_member: {
+          chat: { id: chat, type: "channel", title },
+          from: user(ADMIN),
+          date: 0,
+          old_chat_member: member("administrator"),
+          new_chat_member: member("left"),
+        },
+      });
+    calls = [];
+    await lose(NCH2, "Uzum nasiya");
+    expect(last("sendMessage", ADMIN)!.payload.text).toContain("nasiya kanali: Uzum");
     expect(last("sendMessage", ADMIN)!.payload.reply_markup).toBeUndefined(); // bo'lim tanlash taklif qilinmaydi
+    await text(CLIENT, "💳 Rasrochka (nasiya savdo)");
+    await text(CLIENT, "Pixel 9");
+    await text(CLIENT, "10 000 000");
+    await text(CLIENT, "5 000 000");
+    expect(shown()).toContain("🏦 <b>Alif</b>");
+    expect(shown()).not.toContain("Uzum");
+
+    await lose(NCH, "Alif nasiya");
     await text(CLIENT, "💳 Nasiya");
     expect(shown()).toContain("hozircha mavjud emas");
-    const { setNasiyaBotAdmin } = await nasiyaSvc();
-    await setNasiyaBotAdmin(true);
+    const { setChannelBotAdmin } = await nasiyaSvc();
+    await setChannelBotAdmin(BigInt(NCH), true);
+    await setChannelBotAdmin(BigInt(NCH2), true);
   });
 });

@@ -5,18 +5,16 @@ export type State =
   | { step: "phone"; data: { categoryId?: number; next?: "nasiya" } } // telefon kutilmoqda, keyin shu bo'limga (yoki nasiyaga) o'tiladi
   | { step: "product"; data: { categoryId: number } } // mahsulot nomi kutilmoqda
   | { step: "confirm"; data: { categoryId: number; product: string } }
-  // Nasiya: shartlar → tovar nomi → narx → boshlang'ich to'lov → muddat → tasdiqlash
-  // (`down` bo'lmagan eski holatlar — boshlang'ich to'lovsiz deb olinadi)
-  | { step: "n_terms"; data: Record<string, never> }
-  | { step: "n_product"; data: { amount?: number; months?: number; down?: number } } // kalkulyatordan kelsa — hisob tayyor
+  // Nasiya: tovar nomi → narx → boshlang'ich to'lov → barcha kompaniyalar takliflari → kompaniya (shartlar, muddatlar)
+  // → muddat (to'lov grafigi) → «Zakaz berish». Eski bosqichlar (n_terms, n_calc*, …) — nasiya boshidan boshlanadi.
+  | { step: "n_product"; data: Record<string, never> }
   | { step: "n_amount"; data: { product: string } }
   | { step: "n_down"; data: { product: string; amount: number } }
-  | { step: "n_term"; data: { product: string; amount: number; down?: number } }
-  | { step: "n_confirm"; data: { product: string; amount: number; down?: number; months: number; percent: number } }
-  // Kalkulyator: narx → muddat → oyma-oy jadval (boshlang'ich to'lovni o'zgartirish, ariza berish ixtiyoriy)
-  | { step: "n_calc"; data: Record<string, never> }
-  | { step: "n_calc_term"; data: { amount: number; down?: number; months?: number } }
-  | { step: "n_calc_down"; data: { amount: number; months?: number; down?: number } };
+  | { step: "n_offers"; data: NasiyaDraft }
+  | { step: "n_company"; data: NasiyaDraft & { companyId: number } }
+  | { step: "n_confirm"; data: NasiyaDraft & { companyId: number; months: number; percent: number } };
+
+export type NasiyaDraft = { product: string; amount: number; down: number };
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 

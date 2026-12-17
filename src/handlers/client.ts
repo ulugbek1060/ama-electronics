@@ -282,7 +282,7 @@ async function showMyOrders(ctx: Ctx): Promise<void> {
   for (const o of nasiya) {
     lines.push(
       `<b>#${o.id}</b> · ${escapeHtml(o.product)} · ${fmtSum(o.amount)}`,
-      `    ${ctx.t("my-nasiya-line", { months: String(o.months), monthly: fmtSum(o.monthly) })}`,
+      `    ${ctx.t("my-nasiya-line", { company: escapeHtml(o.companyName || "—"), months: String(o.months), monthly: fmtSum(o.monthly) })}`,
       `    ${ctx.t(`status-${o.status}`)} · ${date(o.createdAt)}`,
     );
     if (o.status === "new") kb.text(ctx.t("btn-cancel-nasiya", { id: o.id }), `nx:${o.id}`).row();
