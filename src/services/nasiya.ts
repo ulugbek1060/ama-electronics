@@ -243,7 +243,6 @@ export function nasiyaChannelText(o: NasiyaOrder, client: Client, footer?: strin
   const body = t(L, "nasiya-channel-order", {
     id: o.id,
     company: escapeHtml(o.companyName),
-    product: escapeHtml(o.product),
     amount: fmtSum(o.amount),
     down: o.downPayment > 0n ? t(L, "nasiya-down-sum", { sum: fmtSum(o.downPayment) }) : t(L, "nasiya-down-none"),
     rest: fmtSum(o.amount - o.downPayment),
@@ -256,7 +255,11 @@ export function nasiyaChannelText(o: NasiyaOrder, client: Client, footer?: strin
     phone: escapeHtml(o.phone),
     userId: String(client.id),
   });
-  return footer ? `${body}\n\n${footer}` : body;
+  // Tovar nomi endi so'ralmaydi; avvalgi arizalarda bo'lsa — sarlavhadan keyin ko'rsatiladi
+  const lines = body.split("\n");
+  if (o.product) lines.splice(2, 0, `📦 <b>${escapeHtml(o.product)}</b>`);
+  const text = lines.join("\n");
+  return footer ? `${text}\n\n${footer}` : text;
 }
 
 /** Arizani tanlangan kompaniya kanaliga «📞 Mijoz bilan bog'lanish» tugmasi bilan yuboradi. */

@@ -281,7 +281,7 @@ async function showMyOrders(ctx: Ctx): Promise<void> {
   if (nasiya.length) lines.push(...(lines.length ? [""] : []), `<b>${ctx.t("my-nasiya-title")}</b>`, "");
   for (const o of nasiya) {
     lines.push(
-      `<b>#${o.id}</b> · ${escapeHtml(o.product)} · ${fmtSum(o.amount)}`,
+      `<b>#${o.id}</b> · ${o.product ? `${escapeHtml(o.product)} · ` : ""}${fmtSum(o.amount)} so'm`,
       `    ${ctx.t("my-nasiya-line", { company: escapeHtml(o.companyName || "—"), months: String(o.months), monthly: fmtSum(o.monthly) })}`,
       `    ${ctx.t(`status-${o.status}`)} · ${date(o.createdAt)}`,
     );

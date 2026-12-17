@@ -51,13 +51,14 @@ Bosh menyu tugmalari: «🏷 Price (narx)» (oddiy zakaz) va «💳 Rasrochka (n
 Bir nechta **nasiya kompaniyasi** bo'lishi mumkin: har birining o'z shartlari, muddat/foizlari, narx chegarasi,
 eng kam boshlang'ich to'lovi va arizalar tushadigan **o'z Telegram kanali** bor.
 
-Mijoz «💳 Rasrochka (nasiya savdo)» ni bosadi → tovar nomi → narxi (so'mda: `5 000 000`, `5 mln`)
-→ **boshlang'ich to'lov** (summa yoki «➡️ Boshlang'ich to'lovsiz»)
-→ **barcha kompaniyalar takliflari**: har bir kompaniya bo'yicha har bir muddatga oylik to'lov (**foizlar ko'rsatilmaydi**;
-narx yoki boshlang'ich to'lov kompaniya shartiga to'g'ri kelmasa — sababi yoziladi va uni tanlab bo'lmaydi)
-→ kompaniya: shartlari va muddatlar (oylik + jami) → muddat: oyma-oy **to'lov grafigi** → «✅ Zakaz berish».
+Mijoz «💳 Rasrochka (nasiya savdo)» ni bosadi → faqat **tovar narxi** (so'mda: `5 000 000`, `5 mln`; tovar nomi so'ralmaydi)
+→ **har bir mos kompaniya — alohida xabar**: shartlari, har bir muddatga oylik va jami to'lov (**foizlar ko'rsatilmaydi**)
+va shu kompaniyaning muddat tugmalari; oxirida umumiy xabar (mos kelmagan kompaniyalar va sababi,
+«💵 Boshlang'ich to'lov», «✏️ Narxni o'zgartirish»)
+→ muddat tugmasi: oyma-oy **to'lov grafigi** → «✅ Zakaz berish».
+Boshlang'ich to'lov ixtiyoriy: kiritilmasa — kompaniyaning eng kam talabi (masalan, 30%) avtomatik olinadi.
 Ariza **shu kompaniyaning kanaliga** «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi, kompaniya mijoz bilan bog'lanadi.
-Bir xil tovar/narxni bir kompaniyaga 24 soat ichida qayta yuborib bo'lmaydi (boshqa kompaniyaga — mumkin).
+Bir xil narxni bir kompaniyaga 24 soat ichida qayta yuborib bo'lmaydi (boshqa kompaniyaga — mumkin).
 
 Hisob: **qoldiq = narx − boshlang'ich**, **ustama = qoldiq × foiz / 100**, **oylik = (qoldiq + ustama) / oylar** (yuqoriga yaxlitlanadi),
 **jami = boshlang'ich + qoldiq + ustama**. Grafik yig'indisi jamiga aniq teng. Ariza o'sha paytdagi foiz bilan saqlanadi.

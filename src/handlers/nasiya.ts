@@ -1,16 +1,18 @@
 /**
  * Nasiya (bo'lib to'lash) oqimi — bir nechta nasiya kompaniyasi:
- * 1) «💳 Rasrochka»  2) tovar nomi  3) narxi (so'm)  4) boshlang'ich to'lov (summa yoki «boshlang'ich to'lovsiz»)
- * 5) barcha kompaniyalar takliflari: har bir muddat bo'yicha oylik to'lov (foizlar ko'rsatilmaydi)
- * 6) kompaniya tanlanadi: uning shartlari va muddatlari (oylik + jami)
- * 7) muddat tanlanadi: oyma-oy to'lov grafigi → «✅ Zakaz berish»
- * 8) ariza shu kompaniyaning kanaliga yuboriladi, kompaniya mijoz bilan bog'lanadi.
+ * 1) «💳 Rasrochka»  2) tovar narxi (so'm) — tovar nomi so'ralmaydi
+ * 3) har bir mos kompaniya — alohida xabar: shartlari, har bir muddat bo'yicha oylik va jami to'lov
+ *    (foizlar ko'rsatilmaydi) va shu kompaniyaning muddat tugmalari; oxirida — umumiy xabar
+ *    (mos kelmaganlar, «Boshlang'ich to'lov», «Narxni o'zgartirish»)
+ * 4) muddat tugmasi: oyma-oy to'lov grafigi → «✅ Zakaz berish»
+ * 5) ariza shu kompaniyaning kanaliga yuboriladi, kompaniya mijoz bilan bog'lanadi.
+ * Boshlang'ich to'lov ixtiyoriy: kiritilmasa — kompaniyaning eng kam talabi (odatda 0).
  * Ustama faqat nasiyaga qolgan summaga (narx − boshlang'ich to'lov) qo'shiladi.
  */
 import { Composer, InlineKeyboard, Keyboard } from "grammy";
 import type { Ctx } from "../context.ts";
 import { prisma } from "../db.ts";
-import { escapeHtml, findBannedWord } from "../lib/text.ts";
+import { escapeHtml } from "../lib/text.ts";
 import { ack, navRow, render } from "../lib/ui.ts";
 import { logger } from "../logger.ts";
 import {
@@ -21,23 +23,23 @@ import {
   type Eligibility,
   fmtSum,
   isNasiyaDuplicate,
+  minDownFor,
   nasiyaAvailability,
   NasiyaChannelError,
   nasiyaSchedule,
   parseAmount,
-  PRODUCT_MAX,
   readyCompanies,
   readyCompany,
   sendNasiyaToChannel,
 } from "../services/nasiya.ts";
-import { getNumberSetting, getSetting } from "../services/settings.ts";
+import { getNumberSetting } from "../services/settings.ts";
 import { clearState, getState, setState, type NasiyaDraft, type State } from "../services/state.ts";
 import { notifyAdmins } from "../services/users.ts";
 
 export const nasiyaHandlers = new Composer<Ctx>();
 const priv = nasiyaHandlers.chatType("private");
 
-/** Telegram xabari 4096 belgi; takliflar ro'yxati bundan oshsa — ixcham ko'rinish. */
+/** Telegram xabari 4096 belgi. */
 const TEXT_LIMIT = 3900;
 
 const home = (ctx: Ctx, back?: string) => navRow(ctx, new InlineKeyboard(), back);
@@ -66,16 +68,10 @@ function parseDown(text: string): number | null {
 const downLabel = (ctx: Ctx, down: number) =>
   down > 0 ? ctx.t("nasiya-down-sum", { sum: fmtSum(down) }) : ctx.t("nasiya-down-none");
 
-/** «Tovar / Narxi / Boshlang'ich to'lov / Nasiyaga qoladi» qatorlari. */
-function draftLines(ctx: Ctx, d: NasiyaDraft): string[] {
-  const lines = [
-    ctx.t("nasiya-line-product", { product: escapeHtml(d.product) }),
-    ctx.t("nasiya-line-amount", { amount: fmtSum(d.amount) }),
-    ctx.t("nasiya-line-down", { down: downLabel(ctx, d.down) }),
-  ];
-  if (d.down > 0) lines.push(ctx.t("nasiya-line-rest", { rest: fmtSum(d.amount - d.down) }));
-  return lines;
-}
+/** Shu kompaniyada boshlang'ich to'lov: mijoz kiritgani yoki kompaniyaning eng kam talabi. */
+const payDown = (c: CompanyFull, d: NasiyaDraft) => d.down ?? minDownFor(d.amount, c.minDownPercent);
+
+const clip = (text: string) => (text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT - 1)}…` : text);
 
 /** Kompaniya bu narx bilan nasiya bermasa — sababi (matn). */
 function ineligibleText(ctx: Ctx, e: Exclude<Eligibility, { ok: true }>): string {
@@ -84,28 +80,9 @@ function ineligibleText(ctx: Ctx, e: Exclude<Eligibility, { ok: true }>): string
   return ctx.t("nasiya-company-down", { min: fmtSum(e.min) });
 }
 
-/** Kompaniya muddatlari: «▫️ 6 oy — oyiga 1 000 000 so'm». */
-function termLines(ctx: Ctx, c: CompanyFull, d: NasiyaDraft, withTotal = false): string[] {
-  return c.plans.map((p) => {
-    const x = calcNasiya(d.amount, p.percent, p.months, d.down);
-    const args = { months: String(p.months), monthly: fmtSum(x.monthly), total: fmtSum(x.total) };
-    return ctx.t(withTotal ? "nasiya-term-line-total" : "nasiya-term-line", args);
-  });
-}
-
-/** Ixcham: «3–12 oy · oyiga 500 000 – 1 650 000 so'm». */
-function compactLine(ctx: Ctx, c: CompanyFull, d: NasiyaDraft): string {
-  const monthly = c.plans.map((p) => calcNasiya(d.amount, p.percent, p.months, d.down).monthly);
-  const months = c.plans.map((p) => p.months);
-  return ctx.t("nasiya-term-compact", {
-    months: months.length > 1 ? `${Math.min(...months)}–${Math.max(...months)}` : String(months[0]),
-    monthly: monthly.length > 1 ? `${fmtSum(Math.min(...monthly))} – ${fmtSum(Math.max(...monthly))}` : fmtSum(monthly[0]!),
-  });
-}
-
 // ───────────── 1. Kirish ─────────────
 
-/** «💳 Rasrochka» bosildi: tekshiruvlar, keyin tovar nomi so'raladi. */
+/** «💳 Rasrochka» bosildi: tekshiruvlar, keyin tovar narxi so'raladi. */
 export async function startNasiya(ctx: Ctx): Promise<void> {
   await clearState(ctx.dbUser.id);
   if ((await nasiyaAvailability()) !== "ok") return showOff(ctx);
@@ -118,94 +95,46 @@ export async function startNasiya(ctx: Ctx): Promise<void> {
     await ctx.reply(ctx.t("phone-ask"), { reply_markup: kb });
     return;
   }
-  await askProduct(ctx);
+  await askAmount(ctx);
 }
 
-// ───────────── 2–4. Tovar, narx, boshlang'ich to'lov ─────────────
+// ───────────── 2. Narx (va ixtiyoriy boshlang'ich to'lov) ─────────────
 
-async function askProduct(ctx: Ctx): Promise<void> {
-  await setState(ctx.dbUser.id, { step: "n_product", data: {} });
-  await render(ctx, ctx.t("nasiya-ask-product"), home(ctx));
+async function askAmount(ctx: Ctx): Promise<void> {
+  await setState(ctx.dbUser.id, { step: "n_amount", data: {} });
+  await render(ctx, ctx.t("nasiya-ask-amount"), home(ctx));
 }
 
-async function askAmount(ctx: Ctx, product: string): Promise<void> {
-  await setState(ctx.dbUser.id, { step: "n_amount", data: { product } });
-  await render(ctx, ctx.t("nasiya-ask-amount", { product: escapeHtml(product) }), home(ctx, "n:p"));
-}
-
-async function askDown(ctx: Ctx, product: string, amount: number): Promise<void> {
-  await setState(ctx.dbUser.id, { step: "n_down", data: { product, amount } });
-  const text = [
-    ctx.t("nasiya-line-product", { product: escapeHtml(product) }),
-    ctx.t("nasiya-line-amount", { amount: fmtSum(amount) }),
-    "",
-    ctx.t("nasiya-ask-down"),
-  ].join("\n");
+async function askDown(ctx: Ctx, d: NasiyaDraft): Promise<void> {
+  await setState(ctx.dbUser.id, { step: "n_down", data: d });
+  const text = [ctx.t("nasiya-line-amount", { amount: fmtSum(d.amount) }), "", ctx.t("nasiya-ask-down")].join("\n");
   const kb = new InlineKeyboard().text(ctx.t("btn-nasiya-no-down"), "n:d0").row();
-  await render(ctx, text, navRow(ctx, kb, "n:a"));
+  await render(ctx, text, navRow(ctx, kb, "n:o"));
 }
 
-// ───────────── 5. Barcha kompaniyalar takliflari ─────────────
+// ───────────── 3. Har bir kompaniya — alohida xabar ─────────────
 
-async function showOffers(ctx: Ctx, d: NasiyaDraft): Promise<void> {
-  const companies = await readyCompanies();
-  if (!companies.length) return showOff(ctx);
-  await setState(ctx.dbUser.id, { step: "n_offers", data: d });
-
-  const kb = new InlineKeyboard();
-  const blocks: Array<{ head: string; full: string[]; compact: string[] }> = [];
-  let okCount = 0;
-  for (const c of companies) {
-    const head = ctx.t("nasiya-company-title", { company: escapeHtml(c.name) });
-    const e = eligibility(c, d.amount, d.down);
-    if (e.ok) {
-      okCount++;
-      blocks.push({ head, full: termLines(ctx, c, d), compact: [compactLine(ctx, c, d)] });
-      kb.text(ctx.t("btn-nasiya-company", { company: c.name }), `n:k:${c.id}`).row();
-    } else {
-      const why = ineligibleText(ctx, e);
-      blocks.push({ head, full: [why], compact: [why] });
-    }
+/** Kompaniya xabari: shartlar, muddatlar (oylik + jami) va muddat tugmalari. */
+function companyMessage(ctx: Ctx, c: CompanyFull, d: NasiyaDraft): { text: string; kb: InlineKeyboard } {
+  const down = payDown(c, d);
+  const lines = [ctx.t("nasiya-company-title", { company: escapeHtml(c.name) }), ""];
+  if (down > 0) {
+    lines.push(
+      d.down === null ? ctx.t("nasiya-line-down-min", { down: fmtSum(down) }) : ctx.t("nasiya-line-down", { down: downLabel(ctx, down) }),
+      ctx.t("nasiya-line-rest", { rest: fmtSum(d.amount - down) }),
+      "",
+    );
   }
-
-  const head = [ctx.t("nasiya-offers-title"), "", ...draftLines(ctx, d), ""];
-  const footer = ["", ctx.t(okCount ? "nasiya-offers-pick" : "nasiya-offers-none")];
-  const build = (compact: boolean) =>
-    [...head, blocks.map((b) => [b.head, ...(compact ? b.compact : b.full)].join("\n")).join("\n\n"), ...footer].join("\n");
-  let text = build(false);
-  if (text.length > TEXT_LIMIT) text = build(true);
-
-  kb.text(ctx.t("btn-nasiya-change-down"), "n:d").row();
-  kb.text(ctx.t("btn-nasiya-change-amount"), "n:a").row();
-  await render(ctx, text, navRow(ctx, kb));
-}
-
-// ───────────── 6. Kompaniya: shartlar va muddatlar ─────────────
-
-/** `acked` — callbackka allaqachon javob berilgan (masalan, ogohlantirish bilan): ikkinchi javob yuborilmaydi. */
-async function showCompany(ctx: Ctx, d: NasiyaDraft, companyId: number, acked = false): Promise<void> {
-  const answer = (text?: string) => (acked ? undefined : ack(ctx, text, Boolean(text)));
-  const c = await readyCompany(companyId);
-  if (!c) {
-    await answer(ctx.t("nasiya-company-gone"));
-    return showOffers(ctx, d);
+  lines.push(ctx.t("nasiya-terms-list"));
+  for (const p of c.plans) {
+    const x = calcNasiya(d.amount, p.percent, p.months, down);
+    lines.push(ctx.t("nasiya-term-line-total", { months: String(p.months), monthly: fmtSum(x.monthly), total: fmtSum(x.total) }));
   }
-  const e = eligibility(c, d.amount, d.down);
-  if (!e.ok) {
-    await answer(ineligibleText(ctx, e));
-    return showOffers(ctx, d);
-  }
-  await answer();
-  await setState(ctx.dbUser.id, { step: "n_company", data: { ...d, companyId: c.id } });
-
-  const lines = [ctx.t("nasiya-company-title", { company: escapeHtml(c.name) }), "", ...draftLines(ctx, d)];
   if (c.conditions.length) {
     lines.push("", ctx.t("nasiya-terms-subtitle"));
     c.conditions.forEach((x, i) => lines.push(`<b>${i + 1}.</b> ${escapeHtml(x.text)}`));
   }
-  lines.push("", ctx.t("nasiya-terms-list"), ...termLines(ctx, c, d, true), "", ctx.t("nasiya-pick-term"));
-  let text = lines.join("\n");
-  if (text.length > TEXT_LIMIT) text = `${text.slice(0, TEXT_LIMIT - 1)}…`;
+  lines.push("", ctx.t("nasiya-pick-term"));
 
   const kb = new InlineKeyboard();
   c.plans.forEach((p, i) => {
@@ -213,23 +142,81 @@ async function showCompany(ctx: Ctx, d: NasiyaDraft, companyId: number, acked = 
     if (i % 3 === 2) kb.row();
   });
   if (c.plans.length % 3) kb.row();
-  kb.text(ctx.t("btn-nasiya-other-companies"), "n:o").row();
-  await render(ctx, text, navRow(ctx, kb));
+  return { text: clip(lines.join("\n")), kb };
 }
 
-// ───────────── 7. Muddat: to'lov grafigi va «Zakaz berish» ─────────────
+const SEND_OPTS = { parse_mode: "HTML" as const, link_preview_options: { is_disabled: true } };
+
+/**
+ * Barcha kompaniyalar: har bir mos kompaniya — alohida xabar (o'z muddat tugmalari bilan),
+ * oxirida umumiy xabar. Tugma bosilgan xabar (masalan, tasdiqlash yoki «Boshlang'ich to'lov» ekrani) o'chiriladi.
+ */
+async function showOffers(ctx: Ctx, d: NasiyaDraft): Promise<void> {
+  const companies = await readyCompanies();
+  if (!companies.length) return showOff(ctx);
+  await setState(ctx.dbUser.id, { step: "n_offers", data: d });
+
+  const msg = ctx.callbackQuery?.message;
+  if (msg) await ctx.api.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
+
+  const skipped: string[] = [];
+  let okCount = 0;
+  for (const c of companies) {
+    const e = eligibility(c, d.amount, payDown(c, d));
+    if (!e.ok) {
+      skipped.push(`🏦 <b>${escapeHtml(c.name)}</b> — ${ineligibleText(ctx, e)}`);
+      continue;
+    }
+    okCount++;
+    const m = companyMessage(ctx, c, d);
+    await ctx.reply(m.text, { ...SEND_OPTS, reply_markup: m.kb });
+  }
+
+  const lines = [ctx.t("nasiya-offers-title"), "", ctx.t("nasiya-line-amount", { amount: fmtSum(d.amount) })];
+  if (d.down !== null) lines.push(ctx.t("nasiya-line-down", { down: downLabel(ctx, d.down) }));
+  if (skipped.length) lines.push("", ctx.t("nasiya-offers-skipped"), ...skipped);
+  lines.push("", ctx.t(okCount ? "nasiya-offers-pick" : "nasiya-offers-none"));
+
+  const kb = new InlineKeyboard()
+    .text(ctx.t("btn-nasiya-change-down"), "n:d")
+    .row()
+    .text(ctx.t("btn-nasiya-change-amount"), "n:a")
+    .row();
+  await ctx.reply(clip(lines.join("\n")), { ...SEND_OPTS, reply_markup: navRow(ctx, kb) });
+}
+
+/** Tasdiqlashdan «Muddatni o'zgartirish»: shu xabar yana kompaniya xabariga aylanadi. */
+async function showCompany(ctx: Ctx, d: NasiyaDraft, companyId: number, acked = false): Promise<void> {
+  const answer = (text?: string) => (acked ? undefined : ack(ctx, text, Boolean(text)));
+  const c = await readyCompany(companyId);
+  if (!c) {
+    await answer(ctx.t("nasiya-company-gone"));
+    return showOffers(ctx, d);
+  }
+  const e = eligibility(c, d.amount, payDown(c, d));
+  if (!e.ok) {
+    await answer(ineligibleText(ctx, e));
+    return showOffers(ctx, d);
+  }
+  await answer();
+  await setState(ctx.dbUser.id, { step: "n_offers", data: d });
+  const m = companyMessage(ctx, c, d);
+  await render(ctx, m.text, m.kb);
+}
+
+// ───────────── 4. Muddat: to'lov grafigi va «Zakaz berish» ─────────────
 
 async function showConfirm(ctx: Ctx, d: NasiyaDraft, c: CompanyFull, months: number, percent: number): Promise<void> {
-  await setState(ctx.dbUser.id, { step: "n_confirm", data: { ...d, companyId: c.id, months, percent } });
-  const x = calcNasiya(d.amount, percent, months, d.down);
-  const schedule = nasiyaSchedule(d.amount, percent, months, d.down)
+  const pay = payDown(c, d);
+  await setState(ctx.dbUser.id, { step: "n_confirm", data: { ...d, companyId: c.id, months, percent, pay } });
+  const x = calcNasiya(d.amount, percent, months, pay);
+  const schedule = nasiyaSchedule(d.amount, percent, months, pay)
     .map((sum, i) => ctx.t("nasiya-schedule-row", { n: String(i + 1), sum: fmtSum(sum) }))
     .join("\n");
   const text = ctx.t("nasiya-summary", {
     company: escapeHtml(c.name),
-    product: escapeHtml(d.product),
     amount: fmtSum(d.amount),
-    down: downLabel(ctx, d.down),
+    down: downLabel(ctx, pay),
     rest: fmtSum(x.financed),
     months: String(months),
     total: fmtSum(x.total),
@@ -246,55 +233,49 @@ async function showConfirm(ctx: Ctx, d: NasiyaDraft, c: CompanyFull, months: num
     .row()
     .text(ctx.t("btn-cancel"), "n:x")
     .row();
-  await render(ctx, text, kb);
+  await render(ctx, clip(text), kb);
 }
 
 // ───────────── Callbacklar ─────────────
 
-const draftOf = (s: State | null): NasiyaDraft | null =>
-  s && (s.step === "n_offers" || s.step === "n_company" || s.step === "n_confirm")
-    ? { product: s.data.product, amount: s.data.amount, down: s.data.down ?? 0 }
-    : null;
+/** Eski versiya bosqichlarida (product bor, down: number) ham ishlaydi; narxi yo'q bo'lsa — null. */
+const draftOf = (s: State | null): NasiyaDraft | null => {
+  if (!s || !(s.step === "n_offers" || s.step === "n_down" || s.step === "n_confirm")) return null;
+  const { amount, down } = s.data as { amount?: unknown; down?: unknown };
+  if (typeof amount !== "number") return null;
+  return { amount, down: typeof down === "number" ? down : null };
+};
 
 priv.callbackQuery("n", async (ctx) => {
   await ack(ctx);
   await startNasiya(ctx);
 });
 
-/** Narx bosqichidan orqaga — tovar nomini qayta yozish. */
-priv.callbackQuery("n:p", async (ctx) => {
-  await ack(ctx);
-  const s = await getState(ctx.dbUser.id);
-  if (!s?.step.startsWith("n_")) return startNasiya(ctx);
-  await askProduct(ctx);
-});
-
-/** Narxni o'zgartirish (boshlang'ich to'lov, takliflar, kompaniya yoki tasdiqlash bosqichidan). */
+/** Narxni o'zgartirish. */
 priv.callbackQuery("n:a", async (ctx) => {
   await ack(ctx);
-  const s = await getState(ctx.dbUser.id);
-  const product = s?.step === "n_down" ? s.data.product : draftOf(s)?.product;
-  if (!product) return startNasiya(ctx);
-  await askAmount(ctx, product);
+  if (!draftOf(await getState(ctx.dbUser.id))) return startNasiya(ctx);
+  await askAmount(ctx);
 });
 
-/** Boshlang'ich to'lovni o'zgartirish. */
+/** Boshlang'ich to'lov kiritish / o'zgartirish. */
 priv.callbackQuery("n:d", async (ctx) => {
   await ack(ctx);
   const d = draftOf(await getState(ctx.dbUser.id));
   if (!d) return startNasiya(ctx);
-  await askDown(ctx, d.product, d.amount);
+  await askDown(ctx, d);
 });
 
 /** Boshlang'ich to'lovsiz. */
 priv.callbackQuery("n:d0", async (ctx) => {
   await ack(ctx);
   const s = await getState(ctx.dbUser.id);
-  if (s?.step !== "n_down") return startNasiya(ctx);
-  await showOffers(ctx, { product: s.data.product, amount: s.data.amount, down: 0 });
+  const d = s?.step === "n_down" ? draftOf(s) : null;
+  if (!d) return startNasiya(ctx);
+  await showOffers(ctx, { amount: d.amount, down: 0 });
 });
 
-/** Barcha kompaniyalar takliflariga qaytish. */
+/** Barcha kompaniyalar takliflari (qaytadan). */
 priv.callbackQuery("n:o", async (ctx) => {
   await ack(ctx);
   const d = draftOf(await getState(ctx.dbUser.id));
@@ -302,7 +283,7 @@ priv.callbackQuery("n:o", async (ctx) => {
   await showOffers(ctx, d);
 });
 
-/** Kompaniya tanlandi (yoki tasdiqlashdan «Muddatni o'zgartirish»). */
+/** Tasdiqlashdan «Muddatni o'zgartirish». */
 priv.callbackQuery(/^n:k:(\d+)$/, async (ctx) => {
   const d = draftOf(await getState(ctx.dbUser.id));
   if (!d) {
@@ -312,21 +293,28 @@ priv.callbackQuery(/^n:k:(\d+)$/, async (ctx) => {
   await showCompany(ctx, d, Number(ctx.match[1]));
 });
 
-/** Muddat tanlandi: to'lov grafigi va «Zakaz berish». */
+/** Kompaniya xabaridagi muddat tugmasi: to'lov grafigi va «Zakaz berish». */
 priv.callbackQuery(/^n:t:(\d+):(\d+)$/, async (ctx) => {
-  const s = await getState(ctx.dbUser.id);
-  const d = draftOf(s);
+  const d = draftOf(await getState(ctx.dbUser.id));
   if (!d) {
     await ack(ctx);
     return startNasiya(ctx);
   }
-  const companyId = Number(ctx.match[1]);
   const months = Number(ctx.match[2]);
-  const c = await readyCompany(companyId);
-  const plan = c?.plans.find((p) => p.months === months);
-  if (!c || !plan) {
+  const c = await readyCompany(Number(ctx.match[1]));
+  if (!c) {
+    await ack(ctx, ctx.t("nasiya-company-gone"), true);
+    return showOffers(ctx, d);
+  }
+  const e = eligibility(c, d.amount, payDown(c, d));
+  if (!e.ok) {
+    await ack(ctx, ineligibleText(ctx, e), true);
+    return showOffers(ctx, d);
+  }
+  const plan = c.plans.find((p) => p.months === months);
+  if (!plan) {
     await ack(ctx, ctx.t("nasiya-plan-changed"), true);
-    return c ? showCompany(ctx, d, c.id, true) : showOffers(ctx, d);
+    return showCompany(ctx, d, c.id, true);
   }
   await ack(ctx);
   await showConfirm(ctx, d, c, plan.months, plan.percent);
@@ -343,8 +331,12 @@ priv.callbackQuery("n:y", async (ctx) => {
   const s = await getState(ctx.dbUser.id);
   // ikki marta bosish yoki eski xabar: ariza allaqachon yuborilgan / bekor qilingan — ekran o'zgarmaydi
   if (s?.step !== "n_confirm" || !ctx.dbUser.phone) return ack(ctx);
+  const d = draftOf(s);
+  if (!d || typeof s.data.pay !== "number") {
+    await ack(ctx);
+    return startNasiya(ctx);
+  }
   const userId = ctx.dbUser.id;
-  const d: NasiyaDraft = { product: s.data.product, amount: s.data.amount, down: s.data.down ?? 0 };
   const { companyId, months, percent } = s.data;
 
   if ((await nasiyaAvailability()) !== "ok") {
@@ -359,31 +351,33 @@ priv.callbackQuery("n:y", async (ctx) => {
     await ack(ctx, ctx.t("nasiya-company-gone"), true);
     return showOffers(ctx, d);
   }
-  const e = eligibility(c, d.amount, d.down);
+  const pay = payDown(c, d);
+  const e = eligibility(c, d.amount, pay);
   if (!e.ok) {
     await ack(ctx, ineligibleText(ctx, e), true);
     return showOffers(ctx, d);
   }
-  // Admin shu orada foizni o'zgartirgan / muddatni o'chirgan bo'lsa — mijoz yangi hisobni ko'rib tasdiqlaydi
+  // Admin shu orada foizni / boshlang'ich to'lov talabini o'zgartirgan yoki muddatni o'chirgan bo'lsa —
+  // mijoz yangi hisobni ko'rib tasdiqlaydi
   const plan = c.plans.find((p) => p.months === months);
-  if (!plan || plan.percent !== percent) {
+  if (!plan || plan.percent !== percent || pay !== s.data.pay) {
     await ack(ctx, ctx.t("nasiya-plan-changed"), true);
     return plan ? showConfirm(ctx, d, c, months, plan.percent) : showCompany(ctx, d, c.id, true);
   }
-  if (await isNasiyaDuplicate(userId, c.id, d.product, d.amount)) return ack(ctx, ctx.t("nasiya-duplicate"), true);
+  if (await isNasiyaDuplicate(userId, c.id, "", d.amount)) return ack(ctx, ctx.t("nasiya-duplicate"), true);
   await ack(ctx);
   await clearState(userId);
 
-  const x = calcNasiya(d.amount, percent, months, d.down);
+  const x = calcNasiya(d.amount, percent, months, pay);
   const order = await prisma.nasiyaOrder.create({
     data: {
       userId,
       companyId: c.id,
       companyName: c.name,
-      product: d.product,
+      product: "",
       phone: ctx.dbUser.phone,
       amount: BigInt(d.amount),
-      downPayment: BigInt(d.down),
+      downPayment: BigInt(pay),
       months,
       percent,
       total: BigInt(x.total),
@@ -403,7 +397,7 @@ priv.callbackQuery("n:y", async (ctx) => {
   }
 });
 
-/** Eski xabarlardagi nasiya tugmalari (avvalgi kalkulyator, shartlar va h.k.) — nasiya boshidan. */
+/** Eski xabarlardagi nasiya tugmalari (avvalgi kalkulyator, n:p va h.k.) — nasiya boshidan. */
 priv.callbackQuery(/^n:/, async (ctx) => {
   await ack(ctx);
   await startNasiya(ctx);
@@ -414,47 +408,38 @@ priv.callbackQuery(/^n:/, async (ctx) => {
 /** Nasiya bosqichidagi matnni ishlaydi. Bu bosqich nasiyaga tegishli bo'lmasa — false. */
 export async function handleNasiyaText(ctx: Ctx, s: State, text: string): Promise<boolean> {
   switch (s.step) {
-    case "n_product": {
-      if (text.length < 2 || text.length > PRODUCT_MAX) {
-        await ctx.reply(ctx.t("product-invalid"));
-        return true;
-      }
-      const bad = findBannedWord(text, await getSetting("banned_words"));
-      if (bad) {
-        await ctx.reply(ctx.t("order-bad-word", { word: bad }));
-        return true;
-      }
-      await askAmount(ctx, text);
-      return true;
-    }
     case "n_amount":
     case "n_offers":
-    case "n_company":
     case "n_confirm": {
-      // keyingi bosqichlarda yangi raqam yozilsa — narx almashtiriladi, boshlang'ich to'lov qayta so'raladi
+      // takliflar yoki tasdiqlash bosqichida yangi raqam yozilsa — yangi narx bilan qayta hisoblanadi
       const amount = parseAmount(text);
       if (amount === null) {
         await ctx.reply(ctx.t("nasiya-amount-invalid"));
         return true;
       }
-      await askDown(ctx, s.data.product, amount);
+      await showOffers(ctx, { amount, down: null });
       return true;
     }
     case "n_down": {
+      const d = draftOf(s);
+      if (!d) {
+        await startNasiya(ctx);
+        return true;
+      }
       const down = parseDown(text);
       if (down === null) {
         await ctx.reply(ctx.t("nasiya-down-invalid"));
         return true;
       }
-      if (down >= s.data.amount) {
-        await ctx.reply(ctx.t("nasiya-down-max", { amount: fmtSum(s.data.amount) }));
+      if (down >= d.amount) {
+        await ctx.reply(ctx.t("nasiya-down-max", { amount: fmtSum(d.amount) }));
         return true;
       }
-      await showOffers(ctx, { product: s.data.product, amount: s.data.amount, down });
+      await showOffers(ctx, { amount: d.amount, down });
       return true;
     }
     default:
-      // avvalgi versiyadagi nasiya bosqichlari (n_terms, n_calc, …)
+      // avvalgi versiyadagi nasiya bosqichlari (n_product, n_company, n_calc, …)
       if ((s.step as string).startsWith("n_")) {
         await startNasiya(ctx);
         return true;

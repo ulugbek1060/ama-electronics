@@ -611,7 +611,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
                   "card",
                   `Nasiya arizalari (${u.nasiyaOrders.length})`,
                   html`${u.nasiyaOrders.map(
-                    (o) => html`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><b>#${o.id} · ${o.product}</b>${nasiyaStatus(o.status)}</div>
+                    (o) => html`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><b>#${o.id}${o.product ? ` · ${o.product}` : ""}</b>${nasiyaStatus(o.status)}</div>
                       <div class="small muted">${o.companyName ? `${o.companyName} · ` : ""}${fmtSum(o.amount)} so'm${o.downPayment > 0n ? ` · boshlang'ich ${fmtSum(o.downPayment)}` : ""} · ${o.months} oy · oyiga ${fmtSum(o.monthly)} · ${fmtDate(o.createdAt)}</div></div>`,
                   )}`,
                 )
@@ -1616,7 +1616,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
             (o) => html`<tr><td class="muted">${o.id}</td>
               <td>${person(o.user.fullName, o.userId, o.phone, `/clients/${String(o.userId)}`)}</td>
               <td>${o.companyId ? html`<a href="${companyUrl(o.companyId)}">${o.companyName}</a>` : o.companyName || html`<span class="muted">—</span>`}</td>
-              <td>${o.product}</td>
+              <td>${o.product || html`<span class="muted">—</span>`}</td>
               <td class="num">${fmtSum(o.amount)}</td>
               <td class="num">${o.downPayment > 0n ? fmtSum(o.downPayment) : html`<span class="muted">—</span>`}</td>
               <td>${o.months} oy · ${fmtPercent(o.percent)}%</td>

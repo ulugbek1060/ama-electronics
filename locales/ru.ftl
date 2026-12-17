@@ -130,15 +130,10 @@ btn-open-client = 👤 Открыть профиль клиента
 ## Рассрочка (nasiya)
 btn-nasiya = 💳 Рассрочка (насия)
 nasiya-off = 💳 Рассрочка сейчас недоступна. Попробуйте позже.
-nasiya-ask-product =
+nasiya-ask-amount =
     💳 <b>Рассрочка</b>
 
-    Я посчитаю и сравню предложения нескольких компаний рассрочки — вы выберете самое удобное.
-
-    📦 Какой товар хотите взять в рассрочку? Напишите название.
-    Например: iPhone 15 Pro 256GB
-nasiya-ask-amount =
-    📦 Товар: <b>{ $product }</b>
+    Я посчитаю предложения нескольких компаний рассрочки — вы выберете самое удобное.
 
     💰 Напишите цену товара в сумах.
     Например: 5 000 000 или 5 млн
@@ -149,7 +144,6 @@ nasiya-ask-down =
 btn-nasiya-no-down = ➡️ Без первоначального взноса
 nasiya-down-invalid = ⚠️ Напишите сумму цифрами, например: 1 000 000. Без взноса — 0.
 nasiya-down-max = ⚠️ Первоначальный взнос должен быть меньше цены товара ({ $amount } сум).
-nasiya-line-product = 📦 Товар: <b>{ $product }</b>
 nasiya-line-amount = 💰 Цена: <b>{ $amount } сум</b>
 nasiya-line-down = 💵 Первоначальный взнос: <b>{ $down }</b>
 nasiya-line-rest = 🧾 В рассрочку: <b>{ $rest } сум</b>
@@ -157,14 +151,13 @@ nasiya-down-sum = { $sum } сум
 nasiya-down-none = нет
 nasiya-offers-title = 💳 <b>Предложения рассрочки</b>
 nasiya-company-title = 🏦 <b>{ $company }</b>
-btn-nasiya-company = 🏦 { $company }
-nasiya-term-line = ▫️ { $months } мес. — <b>{ $monthly } сум</b> в месяц
 nasiya-term-line-total = ▫️ { $months } мес. — <b>{ $monthly } сум</b> в месяц (всего { $total } сум)
-nasiya-term-compact = ▫️ { $months } мес. — { $monthly } сум в месяц
 nasiya-company-min = ⚠️ В этой компании рассрочка от { $min } сум
 nasiya-company-max = ⚠️ В этой компании рассрочка не больше { $max } сум
 nasiya-company-down = ⚠️ Первоначальный взнос — не меньше { $min } сум
-nasiya-offers-pick = 👇 Выберите компанию — покажу условия и график платежей.
+nasiya-offers-pick = 👆 Нажмите кнопку срока в сообщении нужной компании — покажу график платежей.
+nasiya-offers-skipped = Не подошли:
+nasiya-line-down-min = 💵 Первоначальный взнос: <b>{ $down } сум</b> (условие компании)
 nasiya-offers-none = 😔 С такой ценой и взносом подходящих предложений нет. Попробуйте изменить взнос или цену.
 btn-nasiya-change-down = 💵 Изменить первоначальный взнос
 btn-nasiya-change-amount = ✏️ Изменить цену
@@ -179,7 +172,6 @@ nasiya-summary =
     💳 <b>Заявка на рассрочку</b>
 
     🏦 Компания: <b>{ $company }</b>
-    📦 Товар: <b>{ $product }</b>
     💰 Цена: { $amount } сум
     💵 Первоначальный взнос: { $down }
     🧾 В рассрочку: { $rest } сум
@@ -206,7 +198,6 @@ btn-cancel-nasiya = ❌ Отменить рассрочку #{ $id }
 nasiya-channel-order =
     💳 <b>Заказ в рассрочку #{ $id }</b> · { $company }
 
-    📦 <b>{ $product }</b>
     💰 Цена: { $amount } сум
     💵 Первоначальный взнос: { $down }
     🧾 В рассрочку: { $rest } сум

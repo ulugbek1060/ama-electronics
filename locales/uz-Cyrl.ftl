@@ -130,15 +130,10 @@ btn-open-client = 👤 Мижоз профилини очиш
 ## Насия (бўлиб тўлаш)
 btn-nasiya = 💳 Рассрочка (насия савдо)
 nasiya-off = 💳 Насия хизмати ҳозирча мавжуд эмас. Кейинроқ уриниб кўринг.
-nasiya-ask-product =
+nasiya-ask-amount =
     💳 <b>Рассрочка (насия савдо)</b>
 
-    Бир нечта насия компанияларининг таклифларини ҳисоблаб, солиштириб бераман — ўзингизга қулайини танлайсиз.
-
-    📦 Қайси товарни насияга олмоқчисиз? Номини ёзинг.
-    Масалан: iPhone 15 Pro 256GB
-nasiya-ask-amount =
-    📦 Товар: <b>{ $product }</b>
+    Бир нечта насия компанияларининг таклифларини ҳисоблаб бераман — ўзингизга қулайини танлайсиз.
 
     💰 Товар нархини сўмда ёзинг.
     Масалан: 5 000 000 ёки 5 млн
@@ -149,7 +144,6 @@ nasiya-ask-down =
 btn-nasiya-no-down = ➡️ Бошланғич тўловсиз
 nasiya-down-invalid = ⚠️ Суммани рақамларда ёзинг, масалан: 1 000 000. Бошланғич тўловсиз бўлса — 0.
 nasiya-down-max = ⚠️ Бошланғич тўлов товар нархидан ({ $amount } сўм) кам бўлиши керак.
-nasiya-line-product = 📦 Товар: <b>{ $product }</b>
 nasiya-line-amount = 💰 Нархи: <b>{ $amount } сўм</b>
 nasiya-line-down = 💵 Бошланғич тўлов: <b>{ $down }</b>
 nasiya-line-rest = 🧾 Насияга қолади: <b>{ $rest } сўм</b>
@@ -157,14 +151,13 @@ nasiya-down-sum = { $sum } сўм
 nasiya-down-none = йўқ
 nasiya-offers-title = 💳 <b>Насия таклифлари</b>
 nasiya-company-title = 🏦 <b>{ $company }</b>
-btn-nasiya-company = 🏦 { $company }
-nasiya-term-line = ▫️ { $months } ой — ойига <b>{ $monthly } сўм</b>
 nasiya-term-line-total = ▫️ { $months } ой — ойига <b>{ $monthly } сўм</b> (жами { $total } сўм)
-nasiya-term-compact = ▫️ { $months } ой — ойига { $monthly } сўм
 nasiya-company-min = ⚠️ Бу компанияда насия { $min } сўмдан бошланади
 nasiya-company-max = ⚠️ Бу компанияда насиянинг энг кўп суммаси { $max } сўм
 nasiya-company-down = ⚠️ Бошланғич тўлов камида { $min } сўм бўлиши керак
-nasiya-offers-pick = 👇 Компанияни танланг — шартлари ва тўлов графиги кўрсатилади.
+nasiya-offers-pick = 👆 Юқоридаги компаниялардан бирининг муддат тугмасини босинг — тўлов графиги кўрсатилади.
+nasiya-offers-skipped = Мос келмаган компаниялар:
+nasiya-line-down-min = 💵 Бошланғич тўлов: <b>{ $down } сўм</b> (компания шарти)
 nasiya-offers-none = 😔 Бу нарх ва бошланғич тўлов билан мос таклиф йўқ. Бошланғич тўловни ёки нархни ўзгартириб кўринг.
 btn-nasiya-change-down = 💵 Бошланғич тўловни ўзгартириш
 btn-nasiya-change-amount = ✏️ Нархни ўзгартириш
@@ -179,7 +172,6 @@ nasiya-summary =
     💳 <b>Насия аризаси</b>
 
     🏦 Компания: <b>{ $company }</b>
-    📦 Товар: <b>{ $product }</b>
     💰 Нархи: { $amount } сўм
     💵 Бошланғич тўлов: { $down }
     🧾 Насияга қолади: { $rest } сўм
@@ -206,7 +198,6 @@ btn-cancel-nasiya = ❌ Насия #{ $id } ни бекор қилиш
 nasiya-channel-order =
     💳 <b>Насия заказ #{ $id }</b> · { $company }
 
-    📦 <b>{ $product }</b>
     💰 Нархи: { $amount } сўм
     💵 Бошланғич тўлов: { $down }
     🧾 Насияга қолади: { $rest } сўм

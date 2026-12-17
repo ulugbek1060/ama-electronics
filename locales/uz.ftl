@@ -130,15 +130,10 @@ btn-open-client = 👤 Mijoz profilini ochish
 ## Nasiya (bo'lib to'lash)
 btn-nasiya = 💳 Rasrochka (nasiya savdo)
 nasiya-off = 💳 Nasiya xizmati hozircha mavjud emas. Keyinroq urinib ko'ring.
-nasiya-ask-product =
+nasiya-ask-amount =
     💳 <b>Rasrochka (nasiya savdo)</b>
 
-    Bir nechta nasiya kompaniyalarining takliflarini hisoblab, solishtirib beraman — o'zingizga qulayini tanlaysiz.
-
-    📦 Qaysi tovarni nasiyaga olmoqchisiz? Nomini yozing.
-    Masalan: iPhone 15 Pro 256GB
-nasiya-ask-amount =
-    📦 Tovar: <b>{ $product }</b>
+    Bir nechta nasiya kompaniyalarining takliflarini hisoblab beraman — o'zingizga qulayini tanlaysiz.
 
     💰 Tovar narxini so'mda yozing.
     Masalan: 5 000 000 yoki 5 mln
@@ -149,7 +144,6 @@ nasiya-ask-down =
 btn-nasiya-no-down = ➡️ Boshlang'ich to'lovsiz
 nasiya-down-invalid = ⚠️ Summani raqamlarda yozing, masalan: 1 000 000. Boshlang'ich to'lovsiz bo'lsa — 0.
 nasiya-down-max = ⚠️ Boshlang'ich to'lov tovar narxidan ({ $amount } so'm) kam bo'lishi kerak.
-nasiya-line-product = 📦 Tovar: <b>{ $product }</b>
 nasiya-line-amount = 💰 Narxi: <b>{ $amount } so'm</b>
 nasiya-line-down = 💵 Boshlang'ich to'lov: <b>{ $down }</b>
 nasiya-line-rest = 🧾 Nasiyaga qoladi: <b>{ $rest } so'm</b>
@@ -157,14 +151,13 @@ nasiya-down-sum = { $sum } so'm
 nasiya-down-none = yo'q
 nasiya-offers-title = 💳 <b>Nasiya takliflari</b>
 nasiya-company-title = 🏦 <b>{ $company }</b>
-btn-nasiya-company = 🏦 { $company }
-nasiya-term-line = ▫️ { $months } oy — oyiga <b>{ $monthly } so'm</b>
 nasiya-term-line-total = ▫️ { $months } oy — oyiga <b>{ $monthly } so'm</b> (jami { $total } so'm)
-nasiya-term-compact = ▫️ { $months } oy — oyiga { $monthly } so'm
 nasiya-company-min = ⚠️ Bu kompaniyada nasiya { $min } so'mdan boshlanadi
 nasiya-company-max = ⚠️ Bu kompaniyada nasiyaning eng ko'p summasi { $max } so'm
 nasiya-company-down = ⚠️ Boshlang'ich to'lov kamida { $min } so'm bo'lishi kerak
-nasiya-offers-pick = 👇 Kompaniyani tanlang — shartlari va to'lov grafigi ko'rsatiladi.
+nasiya-offers-pick = 👆 Yuqoridagi kompaniyalardan birining muddat tugmasini bosing — to'lov grafigi ko'rsatiladi.
+nasiya-offers-skipped = Mos kelmagan kompaniyalar:
+nasiya-line-down-min = 💵 Boshlang'ich to'lov: <b>{ $down } so'm</b> (kompaniya sharti)
 nasiya-offers-none = 😔 Bu narx va boshlang'ich to'lov bilan mos taklif yo'q. Boshlang'ich to'lovni yoki narxni o'zgartirib ko'ring.
 btn-nasiya-change-down = 💵 Boshlang'ich to'lovni o'zgartirish
 btn-nasiya-change-amount = ✏️ Narxni o'zgartirish
@@ -179,7 +172,6 @@ nasiya-summary =
     💳 <b>Nasiya arizasi</b>
 
     🏦 Kompaniya: <b>{ $company }</b>
-    📦 Tovar: <b>{ $product }</b>
     💰 Narxi: { $amount } so'm
     💵 Boshlang'ich to'lov: { $down }
     🧾 Nasiyaga qoladi: { $rest } so'm
@@ -206,7 +198,6 @@ btn-cancel-nasiya = ❌ Nasiya #{ $id } ni bekor qilish
 nasiya-channel-order =
     💳 <b>Nasiya zakaz #{ $id }</b> · { $company }
 
-    📦 <b>{ $product }</b>
     💰 Narxi: { $amount } so'm
     💵 Boshlang'ich to'lov: { $down }
     🧾 Nasiyaga qoladi: { $rest } so'm
