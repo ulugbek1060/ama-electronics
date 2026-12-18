@@ -140,7 +140,10 @@ nasiya-ask-amount =
 nasiya-amount-invalid = ⚠️ Напишите цену цифрами, например: 5 000 000
 nasiya-ask-down =
     💵 Будет первоначальный взнос?
-    Напишите сумму в сумах (например: 1 000 000) или нажмите «➡️ Без первоначального взноса».
+btn-nasiya-has-down = 💵 Есть первоначальный взнос
+nasiya-ask-down-sum =
+    💵 Напишите сумму первоначального взноса в сумах.
+    Например: 1 000 000
 btn-nasiya-no-down = ➡️ Без первоначального взноса
 nasiya-down-invalid = ⚠️ Напишите сумму цифрами, например: 1 000 000. Без взноса — 0.
 nasiya-down-max = ⚠️ Первоначальный взнос должен быть меньше цены товара ({ $amount } сум).
@@ -155,45 +158,23 @@ nasiya-term-line-total = ▫️ { $months } мес. — <b>{ $monthly } сум</
 nasiya-company-min = ⚠️ В этой компании рассрочка от { $min } сум
 nasiya-company-max = ⚠️ В этой компании рассрочка не больше { $max } сум
 nasiya-company-down = ⚠️ Первоначальный взнос — не меньше { $min } сум
-nasiya-offers-pick = 👆 Нажмите кнопку срока в сообщении нужной компании — покажу график платежей.
+nasiya-offers-pick = 👆 Нажмите «✅ Подтвердить» под понравившейся компанией — заявка уйдёт в эту компанию, с вами свяжутся и согласуют срок.
+btn-nasiya-confirm = ✅ Подтвердить
 nasiya-offers-skipped = Не подошли:
-nasiya-line-down-min = 💵 Первоначальный взнос: <b>{ $down } сум</b> (условие компании)
 nasiya-offers-none = 😔 С такой ценой и взносом подходящих предложений нет. Попробуйте изменить взнос или цену.
 btn-nasiya-change-down = 💵 Изменить первоначальный взнос
 btn-nasiya-change-amount = ✏️ Изменить цену
 nasiya-company-gone = Эта компания сейчас не принимает заявки — выберите другую.
 nasiya-terms-subtitle = 📋 <b>Условия:</b>
 nasiya-terms-list = 📅 <b>Сроки:</b>
-nasiya-pick-term = 👇 На сколько месяцев? Выберите срок.
-btn-nasiya-term = 📅 { $months } мес.
-btn-nasiya-other-companies = 🏦 Другие компании
 nasiya-schedule-row = { $n }-й мес. — { $sum } сум
-nasiya-summary =
-    💳 <b>Заявка на рассрочку</b>
-
-    🏦 Компания: <b>{ $company }</b>
-    💰 Цена: { $amount } сум
-    💵 Первоначальный взнос: { $down }
-    🧾 В рассрочку: { $rest } сум
-    📅 Срок: { $months } мес.
-    🗓 Ежемесячный платёж: <b>{ $monthly } сум</b>
-    🧮 Всего к оплате: <b>{ $total } сум</b>
-
-    📊 <b>График платежей:</b>
-    { $schedule }
-
-    📞 Телефон: { $phone }
-
-    Нажмите «✅ Оформить заказ» — заявка уйдёт в «{ $company }», и с вами свяжутся.
-btn-nasiya-order = ✅ Оформить заказ
-btn-nasiya-change-term = 📅 Изменить срок
-nasiya-plan-changed = Условия компании изменились — проверьте расчёт ещё раз.
 nasiya-sent = ✅ Ваша заявка на рассрочку <b>#{ $id }</b> отправлена в «{ $company }»! Скоро с вами свяжутся.
 nasiya-cancelled = ❌ Заявка на рассрочку отменена.
 nasiya-send-error = Не удалось отправить заявку. Админ уведомлён, попробуйте позже.
 nasiya-duplicate = Эта заявка уже отправлена в эту компанию за последние 24 часа. Дождитесь ответа.
 my-nasiya-title = 💳 Заявки на рассрочку
 my-nasiya-line = 🏦 { $company } · { $months } мес. · { $monthly } сум в месяц
+my-nasiya-line-terms = 🏦 { $company } · { $months } мес.
 btn-cancel-nasiya = ❌ Отменить рассрочку #{ $id }
 nasiya-channel-order =
     💳 <b>Заказ в рассрочку #{ $id }</b> · { $company }
@@ -207,6 +188,19 @@ nasiya-channel-order =
 
     📊 График платежей:
     { $schedule }
+
+    📞 { $phone }
+    👤 { $client } · ID: <code>{ $userId }</code>
+nasiya-channel-term = ▫️ { $months } мес. (наценка { $percent }%) — { $monthly } сум в месяц, всего { $total } сум
+nasiya-channel-order-terms =
+    💳 <b>Заказ в рассрочку #{ $id }</b> · { $company }
+
+    💰 Цена: { $amount } сум
+    💵 Первоначальный взнос: { $down }
+    🧾 В рассрочку: { $rest } сум
+
+    📅 Сроки (согласовать с клиентом):
+    { $terms }
 
     📞 { $phone }
     👤 { $client } · ID: <code>{ $userId }</code>

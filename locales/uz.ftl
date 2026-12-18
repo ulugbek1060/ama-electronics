@@ -140,7 +140,10 @@ nasiya-ask-amount =
 nasiya-amount-invalid = ⚠️ Narxni raqamlarda yozing, masalan: 5 000 000
 nasiya-ask-down =
     💵 Boshlang'ich to'lov qilasizmi?
-    Summani so'mda yozing (masalan: 1 000 000) yoki «➡️ Boshlang'ich to'lovsiz» tugmasini bosing.
+btn-nasiya-has-down = 💵 Boshlang'ich to'lov bor
+nasiya-ask-down-sum =
+    💵 Boshlang'ich to'lov summasini so'mda yozing.
+    Masalan: 1 000 000
 btn-nasiya-no-down = ➡️ Boshlang'ich to'lovsiz
 nasiya-down-invalid = ⚠️ Summani raqamlarda yozing, masalan: 1 000 000. Boshlang'ich to'lovsiz bo'lsa — 0.
 nasiya-down-max = ⚠️ Boshlang'ich to'lov tovar narxidan ({ $amount } so'm) kam bo'lishi kerak.
@@ -155,45 +158,23 @@ nasiya-term-line-total = ▫️ { $months } oy — oyiga <b>{ $monthly } so'm</b
 nasiya-company-min = ⚠️ Bu kompaniyada nasiya { $min } so'mdan boshlanadi
 nasiya-company-max = ⚠️ Bu kompaniyada nasiyaning eng ko'p summasi { $max } so'm
 nasiya-company-down = ⚠️ Boshlang'ich to'lov kamida { $min } so'm bo'lishi kerak
-nasiya-offers-pick = 👆 Yuqoridagi kompaniyalardan birining muddat tugmasini bosing — to'lov grafigi ko'rsatiladi.
+nasiya-offers-pick = 👆 Yoqqan kompaniya tagidagi «✅ Tasdiqlash» tugmasini bosing — ariza o'sha kompaniyaga yuboriladi va ular siz bilan bog'lanib, muddatni kelishib olishadi.
+btn-nasiya-confirm = ✅ Tasdiqlash
 nasiya-offers-skipped = Mos kelmagan kompaniyalar:
-nasiya-line-down-min = 💵 Boshlang'ich to'lov: <b>{ $down } so'm</b> (kompaniya sharti)
 nasiya-offers-none = 😔 Bu narx va boshlang'ich to'lov bilan mos taklif yo'q. Boshlang'ich to'lovni yoki narxni o'zgartirib ko'ring.
 btn-nasiya-change-down = 💵 Boshlang'ich to'lovni o'zgartirish
 btn-nasiya-change-amount = ✏️ Narxni o'zgartirish
 nasiya-company-gone = Bu kompaniya hozir ariza qabul qilmayapti — boshqasini tanlang.
 nasiya-terms-subtitle = 📋 <b>Shartlar:</b>
 nasiya-terms-list = 📅 <b>Muddatlar:</b>
-nasiya-pick-term = 👇 Necha oyga olmoqchisiz? Muddatni tanlang.
-btn-nasiya-term = 📅 { $months } oy
-btn-nasiya-other-companies = 🏦 Boshqa kompaniyalar
 nasiya-schedule-row = { $n }-oy — { $sum } so'm
-nasiya-summary =
-    💳 <b>Nasiya arizasi</b>
-
-    🏦 Kompaniya: <b>{ $company }</b>
-    💰 Narxi: { $amount } so'm
-    💵 Boshlang'ich to'lov: { $down }
-    🧾 Nasiyaga qoladi: { $rest } so'm
-    📅 Muddat: { $months } oy
-    🗓 Oylik to'lov: <b>{ $monthly } so'm</b>
-    🧮 Jami to'lov: <b>{ $total } so'm</b>
-
-    📊 <b>To'lov grafigi:</b>
-    { $schedule }
-
-    📞 Telefon: { $phone }
-
-    «✅ Zakaz berish» ni bossangiz, ariza «{ $company }» ga yuboriladi va ular siz bilan bog'lanishadi.
-btn-nasiya-order = ✅ Zakaz berish
-btn-nasiya-change-term = 📅 Muddatni o'zgartirish
-nasiya-plan-changed = Kompaniya shartlari o'zgardi — hisob-kitobni qayta tekshiring.
 nasiya-sent = ✅ <b>#{ $id }</b> nasiya arizangiz «{ $company }» ga yuborildi! Birozdan so'ng siz bilan aloqaga chiqishadi.
 nasiya-cancelled = ❌ Nasiya arizasi bekor qilindi.
 nasiya-send-error = Arizani yuborib bo'lmadi. Admin xabardor qilindi, keyinroq urinib ko'ring.
 nasiya-duplicate = Bu ariza shu kompaniyaga so'nggi 24 soat ichida yuborilgan. Javobini kuting.
 my-nasiya-title = 💳 Nasiya arizalari
 my-nasiya-line = 🏦 { $company } · { $months } oy · oyiga { $monthly } so'm
+my-nasiya-line-terms = 🏦 { $company } · { $months } oy
 btn-cancel-nasiya = ❌ Nasiya #{ $id } ni bekor qilish
 nasiya-channel-order =
     💳 <b>Nasiya zakaz #{ $id }</b> · { $company }
@@ -207,6 +188,19 @@ nasiya-channel-order =
 
     📊 To'lov grafigi:
     { $schedule }
+
+    📞 { $phone }
+    👤 { $client } · ID: <code>{ $userId }</code>
+nasiya-channel-term = ▫️ { $months } oy (ustama { $percent }%) — oyiga { $monthly } so'm, jami { $total } so'm
+nasiya-channel-order-terms =
+    💳 <b>Nasiya zakaz #{ $id }</b> · { $company }
+
+    💰 Narxi: { $amount } so'm
+    💵 Boshlang'ich to'lov: { $down }
+    🧾 Nasiyaga qoladi: { $rest } so'm
+
+    📅 Muddatlar (mijoz bilan kelishiladi):
+    { $terms }
 
     📞 { $phone }
     👤 { $client } · ID: <code>{ $userId }</code>

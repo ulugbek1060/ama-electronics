@@ -22,7 +22,7 @@ import {
   sendClientContact,
   sendOrderToGroup,
 } from "../services/orders.ts";
-import { fmtSum, nasiyaAvailability, refreshNasiyaPost } from "../services/nasiya.ts";
+import { fmtSum, nasiyaAvailability, orderTerms, refreshNasiyaPost, termMonths } from "../services/nasiya.ts";
 import { getNumberSetting, getSetting } from "../services/settings.ts";
 import { clearState, getState, setState } from "../services/state.ts";
 import { notifyAdmins, setSourceOnce } from "../services/users.ts";
@@ -282,7 +282,11 @@ async function showMyOrders(ctx: Ctx): Promise<void> {
   for (const o of nasiya) {
     lines.push(
       `<b>#${o.id}</b> · ${o.product ? `${escapeHtml(o.product)} · ` : ""}${fmtSum(o.amount)} so'm`,
-      `    ${ctx.t("my-nasiya-line", { company: escapeHtml(o.companyName || "—"), months: String(o.months), monthly: fmtSum(o.monthly) })}`,
+      `    ${
+        o.months > 0
+          ? ctx.t("my-nasiya-line", { company: escapeHtml(o.companyName || "—"), months: String(o.months), monthly: fmtSum(o.monthly) })
+          : ctx.t("my-nasiya-line-terms", { company: escapeHtml(o.companyName || "—"), months: termMonths(orderTerms(o)) })
+      }`,
       `    ${ctx.t(`status-${o.status}`)} · ${date(o.createdAt)}`,
     );
     if (o.status === "new") kb.text(ctx.t("btn-cancel-nasiya", { id: o.id }), `nx:${o.id}`).row();

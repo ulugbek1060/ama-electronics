@@ -2,7 +2,8 @@
  * Nasiya (bo'lib to'lash) — bir nechta nasiya kompaniyasi.
  * Har bir kompaniyaning o'z shartlari, muddat/foizlari, narx chegarasi, eng kam boshlang'ich to'lovi
  * va arizalar tushadigan o'z Telegram kanali bor. Panelda umumiy yoqish/o'chirish ham bor.
- * Mijoz tanlagan kompaniya va muddat bo'yicha ariza shu kompaniya kanaliga post bo'lib tushadi.
+ * Mijoz tasdiqlagan kompaniyaga ariza (barcha muddatlar hisobi bilan) shu kompaniya kanaliga post bo'lib tushadi;
+ * muddatni kompaniya mijoz bilan kelishadi.
  * Foizlar mijozga ko'rsatilmaydi — faqat oylik va jami to'lov.
  */
 import { GrammyError, type Api } from "grammy";
@@ -237,24 +238,58 @@ export class NasiyaChannelError extends Error {}
 
 type Client = Pick<User, "id" | "fullName" | "username">;
 
+/** Bir muddat bo'yicha hisob (ariza vaqtidagi foiz bilan). */
+export type NasiyaTerm = { months: number; percent: number; monthly: number; total: number };
+
+/** Kompaniyaning barcha faol muddatlari bo'yicha hisob. */
+export function companyTerms(plans: Array<Pick<NasiyaPlan, "months" | "percent">>, amount: number, down: number): NasiyaTerm[] {
+  return plans.map((p) => {
+    const x = calcNasiya(amount, p.percent, p.months, down);
+    return { months: p.months, percent: p.percent, monthly: x.monthly, total: x.total };
+  });
+}
+
+/** Arizadagi muddatlar: yangi arizalarda — terms, avvalgilarida — tanlangan bitta muddat. */
+export function orderTerms(o: Pick<NasiyaOrder, "terms" | "months" | "percent" | "monthly" | "total">): NasiyaTerm[] {
+  if (Array.isArray(o.terms) && o.terms.length) return o.terms as unknown as NasiyaTerm[];
+  return o.months > 0 ? [{ months: o.months, percent: o.percent, monthly: Number(o.monthly), total: Number(o.total) }] : [];
+}
+
+/** «6, 12» */
+export const termMonths = (terms: NasiyaTerm[]) => terms.map((x) => x.months).join(", ");
+
 export function nasiyaChannelText(o: NasiyaOrder, client: Client, footer?: string): string {
   const L = config.GROUP_LOCALE;
-  const schedule = nasiyaSchedule(Number(o.amount), o.percent, o.months, Number(o.downPayment));
-  const body = t(L, "nasiya-channel-order", {
+  const common = {
     id: o.id,
     company: escapeHtml(o.companyName),
     amount: fmtSum(o.amount),
     down: o.downPayment > 0n ? t(L, "nasiya-down-sum", { sum: fmtSum(o.downPayment) }) : t(L, "nasiya-down-none"),
     rest: fmtSum(o.amount - o.downPayment),
-    months: String(o.months),
-    percent: fmtPercent(o.percent),
-    total: fmtSum(o.total),
-    monthly: fmtSum(o.monthly),
-    schedule: schedule.map((sum, i) => t(L, "nasiya-schedule-row", { n: String(i + 1), sum: fmtSum(sum) })).join("\n"),
     client: mention(client),
     phone: escapeHtml(o.phone),
     userId: String(client.id),
-  });
+  };
+  let body: string;
+  if (o.months > 0) {
+    // avvalgi versiya: mijoz bitta muddat tanlagan
+    const schedule = nasiyaSchedule(Number(o.amount), o.percent, o.months, Number(o.downPayment));
+    body = t(L, "nasiya-channel-order", {
+      ...common,
+      months: String(o.months),
+      percent: fmtPercent(o.percent),
+      total: fmtSum(o.total),
+      monthly: fmtSum(o.monthly),
+      schedule: schedule.map((sum, i) => t(L, "nasiya-schedule-row", { n: String(i + 1), sum: fmtSum(sum) })).join("\n"),
+    });
+  } else {
+    const terms = orderTerms(o)
+      .map((x) =>
+        t(L, "nasiya-channel-term", { months: String(x.months), percent: fmtPercent(x.percent), monthly: fmtSum(x.monthly), total: fmtSum(x.total) }),
+      )
+      .join("\n");
+    body = t(L, "nasiya-channel-order-terms", { ...common, terms });
+  }
   // Tovar nomi endi so'ralmaydi; avvalgi arizalarda bo'lsa — sarlavhadan keyin ko'rsatiladi
   const lines = body.split("\n");
   if (o.product) lines.splice(2, 0, `📦 <b>${escapeHtml(o.product)}</b>`);

@@ -5,15 +5,13 @@ export type State =
   | { step: "phone"; data: { categoryId?: number; next?: "nasiya" } } // telefon kutilmoqda, keyin shu bo'limga (yoki nasiyaga) o'tiladi
   | { step: "product"; data: { categoryId: number } } // mahsulot nomi kutilmoqda
   | { step: "confirm"; data: { categoryId: number; product: string } }
-  // Nasiya: narx → barcha kompaniyalar (har biri alohida xabar, muddat tugmalari bilan) → to'lov grafigi → «Zakaz berish».
-  // Boshlang'ich to'lov ixtiyoriy (n_down). Eski bosqichlar (n_product, n_company, n_calc*, …) — nasiya boshidan.
+  // Nasiya: narx → boshlang'ich to'lov (bor — summasi / yo'q) → barcha kompaniyalar (har biri alohida xabar,
+  // «✅ Tasdiqlash» tugmasi bilan) → ariza kompaniya kanaliga. Eski bosqichlar (n_product, n_confirm, …) — nasiya boshidan.
   | { step: "n_amount"; data: Record<string, never> }
-  | { step: "n_down"; data: NasiyaDraft }
-  | { step: "n_offers"; data: NasiyaDraft }
-  | { step: "n_confirm"; data: NasiyaDraft & { companyId: number; months: number; percent: number; pay: number } };
+  | { step: "n_down"; data: { amount: number } }
+  | { step: "n_offers"; data: NasiyaDraft };
 
-/** down: null — mijoz kiritmagan, har bir kompaniyaning eng kam boshlang'ich to'lovi olinadi. */
-export type NasiyaDraft = { amount: number; down: number | null };
+export type NasiyaDraft = { amount: number; down: number };
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 

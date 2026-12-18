@@ -38,6 +38,8 @@ import {
   companyReady,
   CONDITION_MAX,
   fmtPercent,
+  orderTerms,
+  termMonths,
   fmtSum,
   getCompany,
   listCompanies,
@@ -612,7 +614,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
                   `Nasiya arizalari (${u.nasiyaOrders.length})`,
                   html`${u.nasiyaOrders.map(
                     (o) => html`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><b>#${o.id}${o.product ? ` · ${o.product}` : ""}</b>${nasiyaStatus(o.status)}</div>
-                      <div class="small muted">${o.companyName ? `${o.companyName} · ` : ""}${fmtSum(o.amount)} so'm${o.downPayment > 0n ? ` · boshlang'ich ${fmtSum(o.downPayment)}` : ""} · ${o.months} oy · oyiga ${fmtSum(o.monthly)} · ${fmtDate(o.createdAt)}</div></div>`,
+                      <div class="small muted">${o.companyName ? `${o.companyName} · ` : ""}${fmtSum(o.amount)} so'm${o.downPayment > 0n ? ` · boshlang'ich ${fmtSum(o.downPayment)}` : ""} · ${o.months > 0 ? `${o.months} oy · oyiga ${fmtSum(o.monthly)}` : `${termMonths(orderTerms(o))} oy`} · ${fmtDate(o.createdAt)}</div></div>`,
                   )}`,
                 )
               : ""}
@@ -1619,9 +1621,13 @@ export function createPanel({ api, botUsername }: Deps): Hono {
               <td>${o.product || html`<span class="muted">—</span>`}</td>
               <td class="num">${fmtSum(o.amount)}</td>
               <td class="num">${o.downPayment > 0n ? fmtSum(o.downPayment) : html`<span class="muted">—</span>`}</td>
-              <td>${o.months} oy · ${fmtPercent(o.percent)}%</td>
-              <td class="num"><b>${fmtSum(o.monthly)}</b></td>
-              <td class="num">${fmtSum(o.total)}</td>
+              ${o.months > 0
+                ? html`<td>${o.months} oy · ${fmtPercent(o.percent)}%</td>
+                    <td class="num"><b>${fmtSum(o.monthly)}</b></td>
+                    <td class="num">${fmtSum(o.total)}</td>`
+                : html`<td colspan="3" class="small">${orderTerms(o).map(
+                    (x) => html`<div>${x.months} oy · ${fmtPercent(x.percent)}% — oyiga <b>${fmtSum(x.monthly)}</b>, jami ${fmtSum(x.total)}</div>`,
+                  )}</td>`}
               <td>${nasiyaStatus(o.status)}</td>
               <td class="small muted" title="${ago(o.createdAt)}">${fmtDate(o.createdAt)}</td></tr>`,
           )}

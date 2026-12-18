@@ -281,10 +281,13 @@ model NasiyaOrder {
   phone            String
   amount           BigInt // tovar narxi, so'm
   downPayment      BigInt   @default(0) @map("down_payment") // boshlang'ich to'lov (0 — yo'q)
-  months           Int
-  percent          Float
-  total            BigInt // mijoz jami to'laydi: boshlang'ich + (qoldiq + ustama)
-  monthly          BigInt // oylik to'lov
+  // Yangi arizalar: mijoz kompaniyani tasdiqlaydi, muddat tanlanmaydi — barcha muddatlar hisobi `terms` da
+  // ([{months, percent, monthly, total}]), months/percent/total/monthly = 0. Avvalgi arizalarda — tanlangan muddat.
+  terms            Json     @default("[]")
+  months           Int      @default(0)
+  percent          Float    @default(0)
+  total            BigInt   @default(0) // mijoz jami to'laydi: boshlang'ich + (qoldiq + ustama)
+  monthly          BigInt   @default(0) // oylik to'lov
   status           String   @default("new") // new | cancelled | failed
   channelChatId    BigInt?  @map("channel_chat_id")
   channelMessageId Int?     @map("channel_message_id")

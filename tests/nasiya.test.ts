@@ -101,4 +101,25 @@ describe("nasiya hisob-kitobi", () => {
     expect(text).toContain("3-oy — 2 000 000 so'm");
     expect(text).toContain('<a href="tg://user?id=111">Ali</a> @ali_uz');
   });
+
+  it("kanal posti (yangi): muddat tanlanmagan — barcha muddatlar hisobi, tovar nomisiz", () => {
+    const terms = n.companyTerms([{ months: 3, percent: 10 }, { months: 6, percent: 20 }], 10_000_000, 2_000_000);
+    expect(terms).toEqual([
+      { months: 3, percent: 10, monthly: 2_933_334, total: 10_800_000 },
+      { months: 6, percent: 20, monthly: 1_600_000, total: 11_600_000 },
+    ]);
+    const o = { id: 8, companyName: "Uzum", product: "", phone: "+998901234567", amount: 10_000_000n, downPayment: 2_000_000n, terms, months: 0, percent: 0, total: 0n, monthly: 0n } as any;
+    expect(n.orderTerms(o)).toEqual(terms);
+    expect(n.termMonths(terms)).toBe("3, 6");
+    const text = n.nasiyaChannelText(o, { id: 111n, fullName: "Ali", username: null });
+    expect(text).toContain("Nasiya zakaz #8</b> · Uzum\n\n💰 Narxi: 10 000 000 so'm");
+    expect(text).not.toContain("📦");
+    expect(text).toContain("Boshlang'ich to'lov: 2 000 000 so'm");
+    expect(text).toContain("Muddatlar (mijoz bilan kelishiladi):\n▫️ 3 oy (ustama 10%) — oyiga 2 933 334 so'm, jami 10 800 000 so'm\n▫️ 6 oy (ustama 20%)");
+    expect(text).not.toContain("grafigi");
+    // avvalgi ariza (bitta muddat) — o'z formatida
+    expect(n.orderTerms({ terms: [], months: 3, percent: 20, monthly: 2_000_000n, total: 6_000_000n } as any)).toEqual([
+      { months: 3, percent: 20, monthly: 2_000_000, total: 6_000_000 },
+    ]);
+  });
 });

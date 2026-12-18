@@ -52,16 +52,16 @@ Bir nechta **nasiya kompaniyasi** bo'lishi mumkin: har birining o'z shartlari, m
 eng kam boshlang'ich to'lovi va arizalar tushadigan **o'z Telegram kanali** bor.
 
 Mijoz «💳 Rasrochka (nasiya savdo)» ni bosadi → faqat **tovar narxi** (so'mda: `5 000 000`, `5 mln`; tovar nomi so'ralmaydi)
+→ **boshlang'ich to'lov**: «💵 Boshlang'ich to'lov bor» (summasi yoziladi) yoki «➡️ Boshlang'ich to'lovsiz»
 → **har bir mos kompaniya — alohida xabar**: shartlari, har bir muddatga oylik va jami to'lov (**foizlar ko'rsatilmaydi**)
-va shu kompaniyaning muddat tugmalari; oxirida umumiy xabar (mos kelmagan kompaniyalar va sababi,
-«💵 Boshlang'ich to'lov», «✏️ Narxni o'zgartirish»)
-→ muddat tugmasi: oyma-oy **to'lov grafigi** → «✅ Zakaz berish».
-Boshlang'ich to'lov ixtiyoriy: kiritilmasa — kompaniyaning eng kam talabi (masalan, 30%) avtomatik olinadi.
-Ariza **shu kompaniyaning kanaliga** «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi, kompaniya mijoz bilan bog'lanadi.
-Bir xil narxni bir kompaniyaga 24 soat ichida qayta yuborib bo'lmaydi (boshqa kompaniyaga — mumkin).
+va bitta «✅ Tasdiqlash» tugmasi; oxirida umumiy xabar (mos kelmagan kompaniyalar va sababi,
+«💵 Boshlang'ich to'lovni o'zgartirish», «✏️ Narxni o'zgartirish»).
+«✅ Tasdiqlash» bosilsa, ariza darhol **shu kompaniyaning kanaliga** barcha muddatlar hisobi (foizlari bilan) va
+«📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi — kompaniya mijoz bilan bog'lanib, muddatni kelishadi.
+Mijoz boshqa kompaniyalarga ham alohida ariza bera oladi; bir xil narxni bir kompaniyaga 24 soat ichida qayta yuborib bo'lmaydi.
 
 Hisob: **qoldiq = narx − boshlang'ich**, **ustama = qoldiq × foiz / 100**, **oylik = (qoldiq + ustama) / oylar** (yuqoriga yaxlitlanadi),
-**jami = boshlang'ich + qoldiq + ustama**. Grafik yig'indisi jamiga aniq teng. Ariza o'sha paytdagi foiz bilan saqlanadi.
+**jami = boshlang'ich + qoldiq + ustama**. Grafik yig'indisi jamiga aniq teng. Ariza o'sha paytdagi foizlar bilan saqlanadi (`0009` migratsiya: `nasiya_orders.terms`).
 
 Sozlash — web panel → **💳 Nasiya** → «Kompaniyalar»:
 1. «Kompaniya qo'shish» (nomi mijozga ko'rinadi), ro'yxatda tartibi (↑/↓).
