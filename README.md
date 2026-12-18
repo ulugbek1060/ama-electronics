@@ -58,7 +58,7 @@ va bitta «✅ Tasdiqlash» tugmasi; oxirida umumiy xabar (mos kelmagan kompaniy
 «💵 Boshlang'ich to'lovni o'zgartirish», «✏️ Narxni o'zgartirish»).
 «✅ Tasdiqlash» bosilsa, ariza darhol **shu kompaniyaning kanaliga** barcha muddatlar hisobi (foizlari bilan) va
 «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi — kompaniya mijoz bilan bog'lanib, muddatni kelishadi.
-Mijoz boshqa kompaniyalarga ham alohida ariza bera oladi; bir xil narxni bir kompaniyaga 24 soat ichida qayta yuborib bo'lmaydi.
+Tasdiqlangandan keyin shu kompaniya xabari (zakaz) qoladi, qolgan takliflar o'chiriladi.
 
 Hisob: **qoldiq = narx − boshlang'ich**, **ustama = qoldiq × foiz / 100**, **oylik = (qoldiq + ustama) / oylar** (yuqoriga yaxlitlanadi),
 **jami = boshlang'ich + qoldiq + ustama**. Grafik yig'indisi jamiga aniq teng. Ariza o'sha paytdagi foizlar bilan saqlanadi (`0009` migratsiya: `nasiya_orders.terms`).

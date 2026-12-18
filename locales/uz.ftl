@@ -171,7 +171,6 @@ nasiya-schedule-row = { $n }-oy — { $sum } so'm
 nasiya-sent = ✅ <b>#{ $id }</b> nasiya arizangiz «{ $company }» ga yuborildi! Birozdan so'ng siz bilan aloqaga chiqishadi.
 nasiya-cancelled = ❌ Nasiya arizasi bekor qilindi.
 nasiya-send-error = Arizani yuborib bo'lmadi. Admin xabardor qilindi, keyinroq urinib ko'ring.
-nasiya-duplicate = Bu ariza shu kompaniyaga so'nggi 24 soat ichida yuborilgan. Javobini kuting.
 my-nasiya-title = 💳 Nasiya arizalari
 my-nasiya-line = 🏦 { $company } · { $months } oy · oyiga { $monthly } so'm
 my-nasiya-line-terms = 🏦 { $company } · { $months } oy

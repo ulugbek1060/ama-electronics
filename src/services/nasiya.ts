@@ -13,7 +13,7 @@ import type { NasiyaCompany, NasiyaCondition, NasiyaOrder, NasiyaPlan, Prisma, U
 import { t } from "../i18n.ts";
 import { escapeHtml } from "../lib/text.ts";
 import { logger } from "../logger.ts";
-import { clientUrls, mention, normalizeProduct, startOfTashkentDay, withClientButton } from "./orders.ts";
+import { clientUrls, mention, startOfTashkentDay, withClientButton } from "./orders.ts";
 import { getRawSetting, setRawSettings } from "./settings.ts";
 
 /** Mijoz kiritadigan summaning texnik chegarasi (kompaniya chegarasi bo'lmasa ham). */
@@ -220,16 +220,6 @@ export function fmtPercent(p: number): string {
 
 export async function countNasiyaToday(userId: bigint): Promise<number> {
   return prisma.nasiyaOrder.count({ where: { userId, createdAt: { gte: startOfTashkentDay() } } });
-}
-
-/** Bir xil tovar va summani shu kompaniyaga 24 soat ichida qayta yuborishni aniqlaydi. */
-export async function isNasiyaDuplicate(userId: bigint, companyId: number, product: string, amount: number): Promise<boolean> {
-  const recent = await prisma.nasiyaOrder.findMany({
-    where: { userId, companyId, status: "new", createdAt: { gte: new Date(Date.now() - 24 * 3600 * 1000) } },
-    select: { product: true, amount: true },
-  });
-  const key = normalizeProduct(product);
-  return recent.some((o) => normalizeProduct(o.product) === key && o.amount === BigInt(amount));
 }
 
 // ───────────── Kanalga yuborish ─────────────

@@ -523,13 +523,25 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
       channelChatId: BigInt(NCH2),
     });
 
-    // ikki marta bosish yoki o'chirilgan xabarning tugmasi — yangi ariza yo'q, nasiya boshidan
+    // ikki marta bosish yoki o'chirilgan xabarning tugmasi — yangi ariza yo'q, zakaz xabari o'zgarmaydi, ogohlantirish yo'q
     calls = [];
-    await cb(CLIENT, `n:c:${uzum}`);
-    expect(shown()).toContain("Tovar narxini so'mda yozing");
+    await cb(CLIENT, `n:c:${uzum}`, CLIENT, offerIds[1]);
+    expect(calls.some((c) => c.method === "editMessageText" || c.method === "sendMessage")).toBe(false);
+    expect(alert().text).toBeUndefined();
     await cb(CLIENT, `n:c:${alif}`);
     expect(last("sendMessage", NCH)).toBeUndefined();
     expect(await prisma.nasiyaOrder.count()).toBe(1);
+
+    // xuddi shu narx bilan shu kompaniyaga qayta — «javobini kuting» chiqmaydi, ariza yuboriladi
+    await text(CLIENT, "💳 Rasrochka (nasiya savdo)");
+    await text(CLIENT, "10 mln");
+    await cb(CLIENT, "n:dy");
+    await text(CLIENT, "3 mln");
+    calls = [];
+    await cb(CLIENT, `n:c:${uzum}`);
+    expect(alert().text).toBeUndefined();
+    expect(last("sendMessage", NCH2)!.payload.text).toContain("Nasiya zakaz #2</b> · Uzum");
+    expect(await prisma.nasiyaOrder.count()).toBe(2);
   });
 
   it("nasiya: boshlang'ich to'lovsiz — kompaniya talabi bo'lsa mos kelmaydi; eski tugmalar ta'sirsiz", async () => {
@@ -546,13 +558,13 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     expect(footer.text).toContain("Mos kelmagan kompaniyalar:\n🏦 <b>Uzum</b> — ⚠️ Boshlang'ich to'lov kamida 2 400 000 so'm");
     await cb(CLIENT, `n:c:${uzum}`); // mos kelmaydigan kompaniyaning eski tugmasi
     expect(alert()).toMatchObject({ text: expect.stringContaining("kamida 2 400 000"), show_alert: true });
-    expect(await prisma.nasiyaOrder.count()).toBe(1);
+    expect(await prisma.nasiyaOrder.count()).toBe(2);
     // avvalgi versiyaning muddat / «Zakaz berish» tugmalari — nasiya boshidan
     calls = [];
     await cb(CLIENT, `n:t:${alif}:3`);
     expect(shown()).toContain("Tovar narxini so'mda yozing");
     await cb(CLIENT, "n:y");
-    expect(await prisma.nasiyaOrder.count()).toBe(1);
+    expect(await prisma.nasiyaOrder.count()).toBe(2);
     await cb(CLIENT, "m");
   });
 

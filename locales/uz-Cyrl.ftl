@@ -171,7 +171,6 @@ nasiya-schedule-row = { $n }-ой — { $sum } сўм
 nasiya-sent = ✅ <b>#{ $id }</b> насия аризангиз «{ $company }» га юборилди! Бироздан сўнг сиз билан алоқага чиқишади.
 nasiya-cancelled = ❌ Насия аризаси бекор қилинди.
 nasiya-send-error = Аризани юбориб бўлмади. Админ хабардор қилинди, кейинроқ уриниб кўринг.
-nasiya-duplicate = Бу ариза шу компанияга сўнгги 24 соат ичида юборилган. Жавобини кутинг.
 my-nasiya-title = 💳 Насия аризалари
 my-nasiya-line = 🏦 { $company } · { $months } ой · ойига { $monthly } сўм
 my-nasiya-line-terms = 🏦 { $company } · { $months } ой

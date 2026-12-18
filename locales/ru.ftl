@@ -171,7 +171,6 @@ nasiya-schedule-row = { $n }-й мес. — { $sum } сум
 nasiya-sent = ✅ Ваша заявка на рассрочку <b>#{ $id }</b> отправлена в «{ $company }»! Скоро с вами свяжутся.
 nasiya-cancelled = ❌ Заявка на рассрочку отменена.
 nasiya-send-error = Не удалось отправить заявку. Админ уведомлён, попробуйте позже.
-nasiya-duplicate = Эта заявка уже отправлена в эту компанию за последние 24 часа. Дождитесь ответа.
 my-nasiya-title = 💳 Заявки на рассрочку
 my-nasiya-line = 🏦 { $company } · { $months } мес. · { $monthly } сум в месяц
 my-nasiya-line-terms = 🏦 { $company } · { $months } мес.

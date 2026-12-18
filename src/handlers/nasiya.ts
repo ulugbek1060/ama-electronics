@@ -22,7 +22,6 @@ import {
   eligibility,
   type Eligibility,
   fmtSum,
-  isNasiyaDuplicate,
   nasiyaAvailability,
   NasiyaChannelError,
   parseAmount,
@@ -233,10 +232,8 @@ priv.callbackQuery("n:d0", async (ctx) => {
 priv.callbackQuery(/^n:c:(\d+)$/, async (ctx) => {
   const s = await getState(ctx.dbUser.id);
   const d = draftOf(s);
-  if (!d || !ctx.dbUser.phone) {
-    await ack(ctx);
-    return startNasiya(ctx);
-  }
+  // ariza allaqachon yuborilgan (ikki marta bosish) yoki eski xabar — zakaz xabari o'zgarmaydi
+  if (!d || !ctx.dbUser.phone) return ack(ctx);
   const userId = ctx.dbUser.id;
   if ((await nasiyaAvailability()) !== "ok") {
     await ack(ctx);
@@ -249,8 +246,6 @@ priv.callbackQuery(/^n:c:(\d+)$/, async (ctx) => {
   if (!c) return ack(ctx, ctx.t("nasiya-company-gone"), true);
   const e = eligibility(c, d.amount, d.down);
   if (!e.ok) return ack(ctx, ineligibleText(ctx, e), true);
-  // ikki marta bosish ham shu yerda to'xtaydi
-  if (await isNasiyaDuplicate(userId, c.id, "", d.amount)) return ack(ctx, ctx.t("nasiya-duplicate"), true);
   await ack(ctx);
 
   const order = await prisma.nasiyaOrder.create({
