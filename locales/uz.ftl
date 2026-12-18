@@ -204,3 +204,67 @@ nasiya-channel-order-terms =
     📞 { $phone }
     👤 { $client } · ID: <code>{ $userId }</code>
 nasiya-channel-cancelled = ❌ Mijoz nasiya arizasini bekor qildi
+
+## Trade In (narxlash)
+btn-tradein = 🔄 Trade In (narxlash)
+tradein-off = 🔄 Trade In xizmati hozircha mavjud emas. Keyinroq urinib ko'ring.
+tradein-ask-product =
+    🔄 <b>Trade In (narxlash)</b>
+
+    Eski tovaringizni baholab beramiz — mutaxassislarimiz narxini aytib, siz bilan bog'lanishadi.
+
+    📦 Tovar nomini yozing.
+    Masalan: iPhone 12 Pro 128GB, Samsung Galaxy S21
+tradein-product-invalid = ⚠️ Tovar nomi { $min } dan { $max } belgigacha bo'lishi kerak.
+tradein-line-product = 📦 Tovar: <b>{ $product }</b>
+tradein-ask-condition =
+    📝 Tovar holatini tasvirlab bering: tirnalgan/singan joylari, batareya holati, qutisi va aksessuarlari bormi, ta'mirlanganmi va h.k.
+    Masalan: Ideal holatda, batareya 87%, qutisi va zaryadlovchisi bor
+tradein-condition-invalid = ⚠️ Holatini { $min } dan { $max } belgigacha yozing.
+tradein-current = Hozirgi: <i>{ $value }</i>
+tradein-ask-photos =
+    🖼 Tovar rasmlarini yuboring (ixtiyoriy, { $max } tagacha) — rasm bilan narx aniqroq bo'ladi.
+    Rasm bo'lmasa — «⏭ Rasmsiz davom etish» ni bosing.
+tradein-photos-got = ✅ { $n } ta rasm qabul qilindi. Yana yuborishingiz mumkin ({ $max } tagacha) yoki «✅ Davom etish» ni bosing.
+tradein-photos-full = ✅ { $n } ta rasm qabul qilindi — bu eng ko'pi ({ $max } ta). «✅ Davom etish» ni bosing.
+tradein-photos-max = ⚠️ Ko'pi bilan { $max } ta rasm yuborish mumkin. «✅ Davom etish» ni bosing.
+tradein-photos-hint = 🖼 Rasm yuboring yoki pastdagi tugmani bosing.
+btn-tradein-photos-done = ✅ Davom etish ({ $n } ta rasm)
+btn-tradein-photos-clear = 🗑 Rasmlarni o'chirish
+btn-tradein-skip-photos = ⏭ Rasmsiz davom etish
+tradein-photo-early = 📦 Avval tovar nomini yozing, rasmlarni keyinroq so'rayman.
+tradein-photo-need-condition = 🖼 Rasm saqlandi. Endi tovar holatini matn bilan yozing.
+tradein-photo-only = 🖼 Iltimos, rasmni fayl yoki video emas, oddiy rasm (photo) sifatida yuboring.
+tradein-confirm =
+    Arizangizni tekshiring:
+
+    📦 Tovar: <b>{ $product }</b>
+    📝 Holati: { $condition }
+    🖼 Rasmlar: { $photos }
+    📞 Telefon: { $phone }
+tradein-photos-count = { $n } ta
+tradein-photos-none = yo'q
+btn-tradein-send = ✅ Yuborish
+btn-tradein-edit-product = ✏️ Nomini o'zgartirish
+btn-tradein-edit-condition = 📝 Holatini o'zgartirish
+btn-tradein-edit-photos = 🖼 Rasmlarni o'zgartirish
+tradein-use-buttons = 👇 Arizani yuborish yoki o'zgartirish uchun tugmalardan foydalaning.
+tradein-sent = ✅ <b>#{ $id }</b> Trade In arizangiz qabul qilindi! Mutaxassislarimiz tovaringizni baholab, siz bilan bog'lanishadi.
+btn-tradein-again = 🔄 Yana Trade In
+tradein-send-error = Arizani yuborib bo'lmadi. Admin xabardor qilindi, keyinroq urinib ko'ring.
+my-tradein-title = 🔄 Trade In arizalari
+tradein-status-new = ⏳ Baholanmoqda
+tradein-status-cancelled = ❌ Bekor qilingan
+tradein-status-failed = ⚠️ Yuborilmagan
+btn-cancel-tradein = ❌ Trade In #{ $id } ni bekor qilish
+tradein-cancelled = ❌ Trade In arizasi bekor qilindi.
+tradein-channel =
+    🔄 <b>Trade In #{ $id }</b>
+
+    📦 Tovar: <b>{ $product }</b>
+    📝 Holati: { $condition }
+    🖼 Rasmlar: { $photos }
+
+    📞 { $phone }
+    👤 { $client } · ID: <code>{ $userId }</code>
+tradein-channel-cancelled = ❌ Mijoz Trade In arizasini bekor qildi

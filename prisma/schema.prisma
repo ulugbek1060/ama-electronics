@@ -27,6 +27,7 @@ model User {
   joinRequests JoinRequest[]
   contacts     OrderContact[]
   nasiyaOrders NasiyaOrder[]
+  tradeIns     TradeInRequest[]
   state        UserState?
   admin        Admin?
 
@@ -300,4 +301,27 @@ model NasiyaOrder {
   @@index([createdAt])
   @@index([companyId])
   @@map("nasiya_orders")
+}
+
+// ───────────── Trade In (narxlash) ─────────────
+// Yoqish/o'chirish va arizalar tushadigan kanal — settings jadvalida (tradein_*).
+
+/// Mijoz eski tovarini narxlatish uchun yuborgan ariza: nomi, holati va (ixtiyoriy) rasmlari
+model TradeInRequest {
+  id               Int      @id @default(autoincrement())
+  userId           BigInt   @map("user_id")
+  product          String
+  condition        String
+  photos           String[] @default([]) // Telegram file_id lar
+  phone            String
+  status           String   @default("new") // new | cancelled | failed
+  channelChatId    BigInt?  @map("channel_chat_id")
+  channelMessageId Int?     @map("channel_message_id") // tugmali matn xabari (rasmlar undan oldin)
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("tradein_requests")
 }

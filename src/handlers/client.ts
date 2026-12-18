@@ -2,7 +2,7 @@
  * Mijoz oqimi:
  * 1) Instagram → bot (?start=ig)  2) til  3) Telegram raqamini ulashish
  * 4) bo'lim  5) mahsulot nomi  6) tasdiqlash → zakaz sotuvchilar kanaliga
- * «💳 Nasiya» oqimi — handlers/nasiya.ts
+ * «💳 Nasiya» oqimi — handlers/nasiya.ts, «🔄 Trade In» — handlers/tradein.ts
  */
 import { fileURLToPath } from "node:url";
 import { Composer, InlineKeyboard, InputFile, Keyboard } from "grammy";
@@ -26,7 +26,9 @@ import { fmtSum, nasiyaAvailability, orderTerms, refreshNasiyaPost, termMonths }
 import { getNumberSetting, getSetting } from "../services/settings.ts";
 import { clearState, getState, setState } from "../services/state.ts";
 import { notifyAdmins, setSourceOnce } from "../services/users.ts";
+import { refreshTradeinPost, tradeinAvailability } from "../services/tradein.ts";
 import { handleNasiyaText, startNasiya } from "./nasiya.ts";
+import { handleTradeinText, startTradein } from "./tradein.ts";
 
 export const clientHandlers = new Composer<Ctx>();
 const priv = clientHandlers.chatType("private");
@@ -39,6 +41,7 @@ const pendingCategory = new Map<string, number>();
 export async function showMainMenu(ctx: Ctx): Promise<void> {
   const kb = new InlineKeyboard().text(ctx.t("btn-order"), "order").row();
   if ((await nasiyaAvailability()) === "ok") kb.text(ctx.t("btn-nasiya"), "n").row();
+  if ((await tradeinAvailability()) === "ok") kb.text(ctx.t("btn-tradein"), "ti").row();
   kb.text(ctx.t("btn-my"), "my")
     .text(ctx.t("btn-settings"), "set")
     .row();
@@ -46,12 +49,13 @@ export async function showMainMenu(ctx: Ctx): Promise<void> {
 }
 
 /**
- * Pastki doimiy menyu (reply keyboard). «💳 Nasiya» — admin yoqqan va sozlangan bo'lsa,
+ * Pastki doimiy menyu (reply keyboard). «💳 Nasiya» va «🔄 Trade In» — admin yoqqan va sozlangan bo'lsa,
  * «☎️ Aloqa» — admin matn kiritgan bo'lsa ko'rinadi.
  */
 async function mainKeyboard(ctx: Ctx): Promise<Keyboard> {
   const kb = new Keyboard().text(ctx.t("btn-order")).row();
   if ((await nasiyaAvailability()) === "ok") kb.text(ctx.t("btn-nasiya")).row();
+  if ((await tradeinAvailability()) === "ok") kb.text(ctx.t("btn-tradein")).row();
   kb.text(ctx.t("btn-my")).text(ctx.t("btn-settings")).row();
   if (await getSetting("support_text")) kb.text(ctx.t("btn-support")).row();
   return kb.resized().persistent();
@@ -261,12 +265,13 @@ priv.callbackQuery("oy", async (ctx) => {
 // ───────────── Mening zakazlarim ─────────────
 
 async function showMyOrders(ctx: Ctx): Promise<void> {
-  const [orders, nasiya] = await Promise.all([
+  const [orders, nasiya, tradeins] = await Promise.all([
     prisma.order.findMany({ where: { userId: ctx.dbUser.id }, orderBy: { id: "desc" }, take: 10 }),
     // yuborilmay qolgan (failed) arizalar mijozga ko'rsatilmaydi — unga xato darhol aytilgan
     prisma.nasiyaOrder.findMany({ where: { userId: ctx.dbUser.id, status: { not: "failed" } }, orderBy: { id: "desc" }, take: 5 }),
+    prisma.tradeInRequest.findMany({ where: { userId: ctx.dbUser.id, status: { not: "failed" } }, orderBy: { id: "desc" }, take: 5 }),
   ]);
-  if (!orders.length && !nasiya.length) {
+  if (!orders.length && !nasiya.length && !tradeins.length) {
     await render(ctx, ctx.t("my-empty"), navRow(ctx, new InlineKeyboard().text(ctx.t("btn-order"), "order").row()));
     return;
   }
@@ -290,6 +295,14 @@ async function showMyOrders(ctx: Ctx): Promise<void> {
       `    ${ctx.t(`status-${o.status}`)} · ${date(o.createdAt)}`,
     );
     if (o.status === "new") kb.text(ctx.t("btn-cancel-nasiya", { id: o.id }), `nx:${o.id}`).row();
+  }
+  if (tradeins.length) lines.push(...(lines.length ? [""] : []), `<b>${ctx.t("my-tradein-title")}</b>`, "");
+  for (const r of tradeins) {
+    lines.push(
+      `<b>#${r.id}</b> · ${escapeHtml(r.product)}${r.photos.length ? ` · 🖼 ${r.photos.length}` : ""}`,
+      `    ${ctx.t(`tradein-status-${r.status}`)} · ${date(r.createdAt)}`,
+    );
+    if (r.status === "new") kb.text(ctx.t("btn-cancel-tradein", { id: String(r.id) }), `tx:${r.id}`).row();
   }
   navRow(ctx, kb);
   await render(ctx, lines.join("\n"), kb);
@@ -322,6 +335,18 @@ priv.callbackQuery(/^nx:(\d+)$/, async (ctx) => {
   }
   await refreshNasiyaPost(ctx.api, id);
   await ack(ctx, ctx.t("nasiya-cancelled"));
+  await showMyOrders(ctx);
+});
+
+priv.callbackQuery(/^tx:(\d+)$/, async (ctx) => {
+  const id = idArg(ctx);
+  const res = await prisma.tradeInRequest.updateMany({ where: { id, userId: ctx.dbUser.id, status: "new" }, data: { status: "cancelled" } });
+  if (!res.count) {
+    await ack(ctx, ctx.t("order-not-found"), true);
+    return showMyOrders(ctx);
+  }
+  await refreshTradeinPost(ctx.api, id);
+  await ack(ctx, ctx.t("tradein-cancelled"));
   await showMyOrders(ctx);
 });
 
@@ -367,6 +392,7 @@ priv.on("message:contact", async (ctx, next) => {
   await clearState(ctx.dbUser.id);
   await ctx.reply(ctx.t("phone-saved"), { reply_markup: await mainKeyboard(ctx) });
   if (s.data.next === "nasiya") return startNasiya(ctx);
+  if (s.data.next === "tradein") return startTradein(ctx);
   if (s.data.categoryId) return askProduct(ctx, s.data.categoryId);
   await showCategories(ctx);
 });
@@ -380,6 +406,7 @@ const MENU = {
   settings: menuLabel("btn-settings"),
   support: menuLabel("btn-support"),
   nasiya: menuLabel("btn-nasiya", "💳 Nasiya", "💳 Насия", "💳 Рассрочка"),
+  tradein: menuLabel("btn-tradein"),
 };
 
 priv.on("message:text", async (ctx, next) => {
@@ -390,6 +417,7 @@ priv.on("message:text", async (ctx, next) => {
     return showCategories(ctx);
   }
   if (MENU.nasiya.has(txt)) return startNasiya(ctx);
+  if (MENU.tradein.has(txt)) return startTradein(ctx);
   if (MENU.my.has(txt)) return showMyOrders(ctx);
   if (MENU.settings.has(txt)) return showSettings(ctx);
   if (MENU.support.has(txt)) {
@@ -412,6 +440,8 @@ priv.on("message:text", async (ctx, next) => {
     return;
   }
   if (await handleNasiyaText(ctx, s, text)) return;
+  // holati ko'p qatorli bo'lishi mumkin — asl matn beriladi
+  if (await handleTradeinText(ctx, s, ctx.message.text)) return;
   if (s.step === "product") {
     if (text.length < 2 || text.length > 200) {
       await ctx.reply(ctx.t("product-invalid"));

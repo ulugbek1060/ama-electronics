@@ -204,3 +204,67 @@ nasiya-channel-order-terms =
     📞 { $phone }
     👤 { $client } · ID: <code>{ $userId }</code>
 nasiya-channel-cancelled = ❌ Мижоз насия аризасини бекор қилди
+
+## Trade In (нархлаш)
+btn-tradein = 🔄 Trade In (нархлаш)
+tradein-off = 🔄 Trade In хизмати ҳозирча мавжуд эмас. Кейинроқ уриниб кўринг.
+tradein-ask-product =
+    🔄 <b>Trade In (нархлаш)</b>
+
+    Эски товарингизни баҳолаб берамиз — мутахассисларимиз нархини айтиб, сиз билан боғланишади.
+
+    📦 Товар номини ёзинг.
+    Масалан: iPhone 12 Pro 128GB, Samsung Galaxy S21
+tradein-product-invalid = ⚠️ Товар номи { $min } дан { $max } белгигача бўлиши керак.
+tradein-line-product = 📦 Товар: <b>{ $product }</b>
+tradein-ask-condition =
+    📝 Товар ҳолатини тасвирлаб беринг: тирналган/синган жойлари, батарея ҳолати, қутиси ва аксессуарлари борми, таъмирланганми ва ҳ.к.
+    Масалан: Идеал ҳолатда, батарея 87%, қутиси ва зарядловчиси бор
+tradein-condition-invalid = ⚠️ Ҳолатини { $min } дан { $max } белгигача ёзинг.
+tradein-current = Ҳозирги: <i>{ $value }</i>
+tradein-ask-photos =
+    🖼 Товар расмларини юборинг (ихтиёрий, { $max } тагача) — расм билан нарх аниқроқ бўлади.
+    Расм бўлмаса — «⏭ Расмсиз давом этиш» ни босинг.
+tradein-photos-got = ✅ { $n } та расм қабул қилинди. Яна юборишингиз мумкин ({ $max } тагача) ёки «✅ Давом этиш» ни босинг.
+tradein-photos-full = ✅ { $n } та расм қабул қилинди — бу энг кўпи ({ $max } та). «✅ Давом этиш» ни босинг.
+tradein-photos-max = ⚠️ Кўпи билан { $max } та расм юбориш мумкин. «✅ Давом этиш» ни босинг.
+tradein-photos-hint = 🖼 Расм юборинг ёки пастдаги тугмани босинг.
+btn-tradein-photos-done = ✅ Давом этиш ({ $n } та расм)
+btn-tradein-photos-clear = 🗑 Расмларни ўчириш
+btn-tradein-skip-photos = ⏭ Расмсиз давом этиш
+tradein-photo-early = 📦 Аввал товар номини ёзинг, расмларни кейинроқ сўрайман.
+tradein-photo-need-condition = 🖼 Расм сақланди. Энди товар ҳолатини матн билан ёзинг.
+tradein-photo-only = 🖼 Илтимос, расмни файл ёки видео эмас, оддий расм (photo) сифатида юборинг.
+tradein-confirm =
+    Аризангизни текширинг:
+
+    📦 Товар: <b>{ $product }</b>
+    📝 Ҳолати: { $condition }
+    🖼 Расмлар: { $photos }
+    📞 Телефон: { $phone }
+tradein-photos-count = { $n } та
+tradein-photos-none = йўқ
+btn-tradein-send = ✅ Юбориш
+btn-tradein-edit-product = ✏️ Номини ўзгартириш
+btn-tradein-edit-condition = 📝 Ҳолатини ўзгартириш
+btn-tradein-edit-photos = 🖼 Расмларни ўзгартириш
+tradein-use-buttons = 👇 Аризани юбориш ёки ўзгартириш учун тугмалардан фойдаланинг.
+tradein-sent = ✅ <b>#{ $id }</b> Trade In аризангиз қабул қилинди! Мутахассисларимиз товарингизни баҳолаб, сиз билан боғланишади.
+btn-tradein-again = 🔄 Яна Trade In
+tradein-send-error = Аризани юбориб бўлмади. Админ хабардор қилинди, кейинроқ уриниб кўринг.
+my-tradein-title = 🔄 Trade In аризалари
+tradein-status-new = ⏳ Баҳоланмоқда
+tradein-status-cancelled = ❌ Бекор қилинган
+tradein-status-failed = ⚠️ Юборилмаган
+btn-cancel-tradein = ❌ Trade In #{ $id } ни бекор қилиш
+tradein-cancelled = ❌ Trade In аризаси бекор қилинди.
+tradein-channel =
+    🔄 <b>Trade In #{ $id }</b>
+
+    📦 Товар: <b>{ $product }</b>
+    📝 Ҳолати: { $condition }
+    🖼 Расмлар: { $photos }
+
+    📞 { $phone }
+    👤 { $client } · ID: <code>{ $userId }</code>
+tradein-channel-cancelled = ❌ Мижоз Trade In аризасини бекор қилди

@@ -13,6 +13,7 @@ import { recordChatMember } from "../services/members.ts";
 import { companyByChannel, setChannelBotAdmin, setCompanyChannel } from "../services/nasiya.ts";
 import type { NasiyaCompany } from "../generated/prisma/client.ts";
 import { getSetting } from "../services/settings.ts";
+import { setTradeinBotAdmin, setTradeinChannel, tradeinChannel } from "../services/tradein.ts";
 import { isAdmin, notifyAdmins } from "../services/users.ts";
 
 /*
@@ -39,16 +40,18 @@ export async function checkGroupRights(ctx: Ctx, chatId: bigint): Promise<{ ok: 
   return { ok: missing.length === 0, missing };
 }
 
-/** Bo'limlar + oxirida nasiya kompaniyalari (har birining arizalari o'z kanaliga tushadi). */
+/** Bo'limlar + nasiya kompaniyalari (har birining arizalari o'z kanaliga tushadi) + Trade In arizalari. */
 function categoryKeyboard(
   cats: Category[],
   companies: NasiyaCompany[],
   data: (c: Category) => string,
   nasiyaData: (n: NasiyaCompany) => string,
+  tradeinData: string,
 ): InlineKeyboard {
   const kb = new InlineKeyboard();
   for (const c of cats) kb.text(categoryLabel(c, "uz"), data(c)).row();
   for (const n of companies) kb.text(`💳 Nasiya: ${n.name}`, nasiyaData(n)).row();
+  kb.text("🔄 Trade In arizalari", tradeinData).row();
   return kb;
 }
 
@@ -79,6 +82,14 @@ async function linkNasiyaChannel(api: Api, chatId: number, companyId: number): P
   return `✅ «${escapeHtml(title)}» kanali → 💳 Nasiya: «${escapeHtml(company.name)}» uchun ulandi.${notes.length ? `\n${notes.join("\n")}` : ""}\n\nMijozlar shu kompaniyani tanlab bergan nasiya zakazlari endi shu kanalga post bo'lib tushadi. Kompaniyada muddat/foizlar kiritilganini va nasiya panelda yoqilganini tekshiring.\nXodimlarni qo'shish havolasi: ${inviteLink}`;
 }
 
+/** Kanalni Trade In arizalari uchun ulaydi. Tayyor xabar matnini qaytaradi. */
+async function linkTradeinChannel(api: Api, chatId: number): Promise<string> {
+  const { title, inviteLink } = await channelInvite(api, chatId, "tradein");
+  const prev = await setTradeinChannel({ chatId: BigInt(chatId), title, link: inviteLink });
+  const note = prev ? `\n(Avvalgi Trade In kanali «${escapeHtml(prev)}» uzildi.)` : "";
+  return `✅ «${escapeHtml(title)}» kanali → 🔄 Trade In arizalari uchun ulandi.${note}\n\nMijozlarning Trade In (narxlash) arizalari endi shu kanalga tushadi. Panelda (Trade In) bo'lim yoqilganini tekshiring.\nXodimlarni qo'shish havolasi: ${inviteLink}`;
+}
+
 /** Kanalni bo'limga ulaydi va bazaga yozadi. Tayyor xabar matnini qaytaradi. */
 async function linkChannel(api: Api, chatId: number, cat: Category): Promise<string> {
   const { title, inviteLink, isPublic } = await channelInvite(api, chatId, `sotuvchilar-${cat.slug}`);
@@ -101,7 +112,7 @@ channels.command("link", async (ctx) => {
     return;
   }
   const companies = await nasiyaCompanies();
-  const kb = categoryKeyboard(await categories(true), companies, (c) => `lk:${c.id}:0`, (n) => `lkn:${n.id}`);
+  const kb = categoryKeyboard(await categories(true), companies, (c) => `lk:${c.id}:0`, (n) => `lkn:${n.id}`, "lkt");
   await ctx.reply(`Bu kanalga qaysi bo'lim zakazlari tushsin? (faqat bot admini tanlay oladi)${companies.length ? "" : NO_COMPANY_HINT}`, { reply_markup: kb });
   await ctx.deleteMessage().catch(() => {});
 });
@@ -121,6 +132,14 @@ channels.callbackQuery(/^lkn(?::(\d+))?$/, async (ctx) => {
   if (!(await isAdmin(BigInt(ctx.from.id)))) return ack(ctx, "Faqat bot admini", true);
   const text = ctx.match[1] ? await linkNasiyaChannel(ctx.api, ctx.chat.id, Number(ctx.match[1])) : null;
   if (!text) return ack(ctx, "Kompaniya topilmadi — kanalda /link ni qayta yuboring", true);
+  await ack(ctx, "✅ Ulandi");
+  await ctx.deleteMessage().catch(() => {});
+  await ctx.api.sendMessage(ctx.from.id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(() => {});
+});
+
+channels.callbackQuery("lkt", async (ctx) => {
+  if (!(await isAdmin(BigInt(ctx.from.id)))) return ack(ctx, "Faqat bot admini", true);
+  const text = await linkTradeinChannel(ctx.api, ctx.chat.id);
   await ack(ctx, "✅ Ulandi");
   await ctx.deleteMessage().catch(() => {});
   await ctx.api.sendMessage(ctx.from.id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } }).catch(() => {});
@@ -163,6 +182,21 @@ groupHandlers.chatType("private").callbackQuery(/^lcn:(?:(\d+):)?(-?\d+)$/, asyn
   }
 });
 
+groupHandlers.chatType("private").callbackQuery(/^lct:(-?\d+)$/, async (ctx) => {
+  if (!ctx.isAdmin) return ack(ctx, "Faqat bot admini", true);
+  const chatId = Number(ctx.match[1]);
+  try {
+    const rights = await checkGroupRights(ctx, BigInt(chatId));
+    if (!rights.ok) return ack(ctx, rightsHint(rights.missing), true);
+    const text = await linkTradeinChannel(ctx.api, chatId);
+    await ack(ctx, "✅ Ulandi");
+    await ctx.editMessageText(text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+  } catch (err) {
+    logger.warn({ err, chatId }, "link tradein channel failed");
+    await ack(ctx, "⚠️ Bot kanalga kira olmayapti — admin qilinganini tekshiring", true);
+  }
+});
+
 // ───────────── Eski xabarlardagi callback tugmalar (ow/ot/os/or) ─────────────
 // Bosilsa — xabar yangi «📞 Mijoz bilan bog'lanish» havola-tugmasiga almashtiriladi.
 
@@ -180,8 +214,10 @@ groupHandlers.on("chat_join_request", async (ctx) => {
   const req = ctx.chatJoinRequest;
   const group = await prisma.group.findFirst({ where: { chatId: BigInt(req.chat.id) } });
   const nasiya = group ? null : await companyByChannel(BigInt(req.chat.id));
-  if (!group && !nasiya) return;
-  const title = group?.title ?? (nasiya!.channelTitle || nasiya!.name);
+  const ti = group || nasiya ? null : await tradeinChannel();
+  const tradein = ti && ti.chatId === BigInt(req.chat.id) ? ti : null;
+  if (!group && !nasiya && !tradein) return;
+  const title = group?.title ?? (nasiya ? nasiya.channelTitle || nasiya.name : tradein!.title || "Trade In");
 
   const user = await prisma.user.findUnique({ where: { id: BigInt(req.from.id) } });
   const approved = !user?.isBanned;
@@ -230,6 +266,15 @@ groupHandlers.on("my_chat_member", async (ctx) => {
   const title = ("title" in upd.chat && upd.chat.title) || String(chatId);
   const linked = await prisma.group.count({ where: { chatId } });
 
+  // Trade In kanali: bot huquqi olinsa — «🔄 Trade In» mijozlarga ko'rsatilmaydi
+  const isTradein = await setTradeinBotAdmin(chatId, ok);
+  if (isTradein && !ok) {
+    await notifyAdmins(
+      ctx.api,
+      `⚠️ Bot «${escapeHtml(title)}» (Trade In kanali)da endi admin emas (${upd.new_chat_member.status}). «🔄 Trade In» mijozlarga ko'rsatilmaydi — botni qayta admin qiling.`,
+    );
+  }
+
   // Nasiya kompaniyasi kanali: bot huquqi olinsa — shu kompaniya mijozlarga ko'rsatilmaydi
   const companies = await setChannelBotAdmin(chatId, ok);
   if (companies.length) {
@@ -241,6 +286,7 @@ groupHandlers.on("my_chat_member", async (ctx) => {
     }
     if (!linked) return;
   }
+  if (isTradein && !linked) return;
 
   if (linked) {
     await prisma.group.updateMany({ where: { chatId }, data: { botIsAdmin: ok } });
@@ -258,7 +304,7 @@ groupHandlers.on("my_chat_member", async (ctx) => {
   if (upd.chat.type !== "channel" || !ok || upd.old_chat_member.status === "administrator") return;
   if (!(await isAdmin(BigInt(upd.from.id)))) return;
   const nasiyaList = await nasiyaCompanies();
-  const kb = categoryKeyboard(await categories(true), nasiyaList, (c) => `lc:${c.id}:${chatId}`, (n) => `lcn:${n.id}:${chatId}`);
+  const kb = categoryKeyboard(await categories(true), nasiyaList, (c) => `lc:${c.id}:${chatId}`, (n) => `lcn:${n.id}:${chatId}`, `lct:${chatId}`);
   await ctx.api
     .sendMessage(upd.from.id, `📢 Bot «${escapeHtml(title)}» kanaliga admin qilindi.\n\nBu kanalga qaysi bo'lim zakazlari tushsin?${nasiyaList.length ? "" : NO_COMPANY_HINT}`, {
       parse_mode: "HTML",

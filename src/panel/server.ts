@@ -51,6 +51,7 @@ import {
   setNasiyaEnabled,
 } from "../services/nasiya.ts";
 import { startOfTashkentDay } from "../services/orders.ts";
+import { clearTradeinChannel, PHOTOS_MAX, setTradeinEnabled, tradeinAvailability, tradeinChannel, tradeinEnabled } from "../services/tradein.ts";
 import { setBanned } from "../services/users.ts";
 import { icon, type IconName } from "./icons.ts";
 import { ago, avatar, flash, fmtDate, heading, kpi, memberEventBadge, memberEventIcon, page, panel, person, STATUS_LABEL, statusBadge, tabs } from "./layout.ts";
@@ -139,6 +140,8 @@ async function channelTitles(): Promise<Map<string, string>> {
     const id = String(n.channelChatId);
     if (!map.has(id)) map.set(id, `${n.channelTitle || n.name} (nasiya: ${n.name})`);
   }
+  const ti = await tradeinChannel();
+  if (ti && !map.has(String(ti.chatId))) map.set(String(ti.chatId), `${ti.title || "Trade In"} (Trade In)`);
   return map;
 }
 
@@ -192,6 +195,18 @@ const NASIYA_STATUS: Record<string, [string, string]> = {
   cancelled: ["Mijoz bekor qildi", "red"],
   failed: ["Kanalga yetmadi", "amber"],
 };
+const TRADEIN_STATUS: Record<string, [string, string]> = {
+  new: ["Kanalga yuborilgan", "blue"],
+  cancelled: ["Mijoz bekor qildi", "red"],
+  failed: ["Kanalga yetmadi", "amber"],
+};
+const tradeinStatus = (s: string) => {
+  const [label, tone] = TRADEIN_STATUS[s] ?? [s, "slate"];
+  return html`<span class="tag ${tone}">${label}</span>`;
+};
+/** Kanal postiga havola (yopiq kanal — t.me/c/…, faqat a'zolarga ochiladi). */
+const postUrl = (chatId: bigint | null, messageId: number | null) =>
+  chatId !== null && messageId ? `https://t.me/c/${String(chatId).replace(/^-100/, "")}/${messageId}` : "";
 const nasiyaStatus = (s: string) => {
   const [label, tone] = NASIYA_STATUS[s] ?? [s, "slate"];
   return html`<span class="tag ${tone}">${label}</span>`;
@@ -562,6 +577,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         include: {
           orders: { orderBy: { createdAt: "desc" }, take: 100, include: { category: true } },
           nasiyaOrders: { orderBy: { createdAt: "desc" }, take: 50 },
+          tradeIns: { orderBy: { createdAt: "desc" }, take: 50 },
         },
       }),
       prisma.channelMember.findMany({ where: { userId: id }, orderBy: { updatedAt: "desc" } }),
@@ -615,6 +631,16 @@ export function createPanel({ api, botUsername }: Deps): Hono {
                   html`${u.nasiyaOrders.map(
                     (o) => html`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><b>#${o.id}${o.product ? ` · ${o.product}` : ""}</b>${nasiyaStatus(o.status)}</div>
                       <div class="small muted">${o.companyName ? `${o.companyName} · ` : ""}${fmtSum(o.amount)} so'm${o.downPayment > 0n ? ` · boshlang'ich ${fmtSum(o.downPayment)}` : ""} · ${o.months > 0 ? `${o.months} oy · oyiga ${fmtSum(o.monthly)}` : `${termMonths(orderTerms(o))} oy`} · ${fmtDate(o.createdAt)}</div></div>`,
+                  )}`,
+                )
+              : ""}
+            ${u.tradeIns.length
+              ? panel(
+                  "refresh",
+                  `Trade In arizalari (${u.tradeIns.length})`,
+                  html`${u.tradeIns.map(
+                    (r) => html`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><a href="/tradein/${r.id}"><b>#${r.id} · ${r.product}</b></a>${tradeinStatus(r.status)}</div>
+                      <div class="small muted">${r.photos.length ? `${r.photos.length} ta rasm · ` : ""}${fmtDate(r.createdAt)}</div></div>`,
                   )}`,
                 )
               : ""}
@@ -1636,6 +1662,202 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         ${pager(c, pageNo, total)}`,
       ),
     );
+  });
+
+  // ── Trade In ──
+  const tradeinTabs = (on: "set" | "list", count: number) =>
+    tabs([
+      ["/tradein", "Sozlamalar", on === "set"],
+      ["/tradein/requests", "Arizalar", on === "list", count],
+    ]);
+
+  app.get("/tradein", async (c) => {
+    const today = startOfTashkentDay();
+    const [enabled, ch, total, todayCount, newCount] = await Promise.all([
+      tradeinEnabled(),
+      tradeinChannel(),
+      prisma.tradeInRequest.count(),
+      prisma.tradeInRequest.count({ where: { createdAt: { gte: today } } }),
+      prisma.tradeInRequest.count({ where: { status: "new" } }),
+    ]);
+    const visible = enabled && !!ch?.botIsAdmin;
+    return c.html(
+      page(
+        "Trade In",
+        "/tradein",
+        html`${heading("refresh", "Trade In", "Mijoz eski tovarining nomi, holati va rasmlarini yuboradi — ariza Trade In kanaliga tushadi")}
+        ${tradeinTabs("set", total)}
+        <div style="height:14px"></div>
+        ${flashFrom(c)}
+        <div class="grid k3">
+          ${kpi("refresh", total, "Jami arizalar", "blue", "", "/tradein/requests")}
+          ${kpi("calendar", todayCount, "Bugun", "green")}
+          ${kpi("clock", newCount, "Kanalga yuborilgan", "amber", "", "/tradein/requests?status=new")}
+        </div>
+        <div style="height:14px"></div>
+        <div class="grid">
+          ${panel(
+            "activity",
+            "Holat",
+            html`<div class="row" style="justify-content:space-between">
+                ${enabled ? html`<span class="tag green">${icon("checkCircle", 13)}Yoqilgan</span>` : html`<span class="tag">${icon("xCircle", 13)}O'chirilgan</span>`}
+                <form method="post" action="/tradein/toggle" class="inline">
+                  ${enabled
+                    ? html`<button class="danger" onclick="return confirm('Trade In o\\'chirilsinmi? Mijozlar botda «🔄 Trade In» tugmasini ko\\'rmaydi.')">${icon("eyeOff")}O'chirish</button>`
+                    : html`<button class="primary">${icon("eye")}Yoqish</button>`}
+                </form>
+              </div>
+              <p class="small ${visible ? "" : "muted"}">${visible
+                ? "✅ Mijozlar botda «🔄 Trade In (narxlash)» tugmasini ko'radi."
+                : enabled
+                  ? "⚠️ Yoqilgan, lekin kanal ulanmagan yoki bot kanalda admin emas — mijozlarga ko'rinmaydi."
+                  : "Mijozlarga ko'rinmaydi."}</p>`,
+          )}
+          ${panel(
+            "megaphone",
+            "Arizalar kanali",
+            ch
+              ? html`<dl class="kv">
+                  <dt>Kanal</dt><dd>${ch.title || String(ch.chatId)}</dd>
+                  <dt>Holat</dt><dd>${ch.botIsAdmin ? html`<span class="tag green">bot admin</span>` : html`<span class="tag red">bot admin emas</span>`}</dd>
+                  <dt>Xodimlar havolasi</dt><dd>${ch.link ? html`<a href="${ch.link}" target="_blank" rel="noopener">${ch.link}</a>` : "—"}</dd>
+                </dl>
+                <form method="post" action="/tradein/channel/unlink" class="inline" style="margin-top:10px">
+                  <button class="danger" onclick="return confirm('Kanal uzilsinmi? Trade In arizalari qabul qilinmay qoladi.')">${icon("xCircle")}Kanalni uzish</button>
+                </form>`
+              : html`<p class="small"><span class="tag red">ulanmagan</span></p>
+                <ol class="small" style="margin:0;padding-left:18px;line-height:1.7">
+                  <li>Telegramda kanal oching va botni (@${botUsername}) <b>administrator</b> qiling: post joylash, tahrirlash, taklif havolasi.</li>
+                  <li>Bot sizga shaxsiy xabar yuboradi — «🔄 Trade In arizalari» ni tanlang.</li>
+                  <li>Yoki kanalda <code>/link</code> yuboring va o'sha tugmani bosing.</li>
+                </ol>`,
+          )}
+          ${panel(
+            "info",
+            "Qanday ishlaydi",
+            html`<ol class="small" style="margin:0;padding-left:18px;line-height:1.7">
+              <li>Mijoz «🔄 Trade In» ni bosadi, tovar nomini va holatini yozadi.</li>
+              <li>Xohlasa ${PHOTOS_MAX} tagacha rasm yuklaydi (ixtiyoriy).</li>
+              <li>Tekshirib «✅ Yuborish» ni bosadi — ariza rasmlari bilan kanalga tushadi.</li>
+              <li>Kanal xodimi «📞 Mijoz bilan bog'lanish» orqali mijozga narxni aytadi.</li>
+            </ol>`,
+          )}
+        </div>`,
+      ),
+    );
+  });
+
+  app.post("/tradein/toggle", async (c) => {
+    const enabled = await tradeinEnabled();
+    await setTradeinEnabled(!enabled);
+    if (enabled) return back(c, "/tradein", "Trade In o'chirildi — mijozlarga ko'rinmaydi");
+    if ((await tradeinAvailability()) === "ok") return back(c, "/tradein", "Trade In yoqildi — mijozlar botda «🔄 Trade In» tugmasini ko'radi");
+    return back(c, "/tradein", "Yoqildi, lekin kanal ulanmaganligi sababli mijozlarga hali ko'rinmaydi", "err");
+  });
+
+  app.post("/tradein/channel/unlink", async (c) => {
+    await clearTradeinChannel();
+    return back(c, "/tradein", "Kanal uzildi");
+  });
+
+  app.get("/tradein/requests", async (c) => {
+    const status = c.req.query("status") ?? "";
+    const q = (c.req.query("q") ?? "").trim().slice(0, 100);
+    const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
+    const where: Prisma.TradeInRequestWhereInput = {
+      ...(status in TRADEIN_STATUS ? { status } : {}),
+      ...(q ? { OR: [{ product: { contains: q, mode: "insensitive" } }, { condition: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }] } : {}),
+    };
+    const [total, all, list] = await Promise.all([
+      prisma.tradeInRequest.count({ where }),
+      prisma.tradeInRequest.count(),
+      prisma.tradeInRequest.findMany({ where, orderBy: { createdAt: "desc" }, skip: (pageNo - 1) * PAGE_SIZE, take: PAGE_SIZE, include: { user: true } }),
+    ]);
+    return c.html(
+      page(
+        "Trade In arizalari",
+        "/tradein",
+        html`${heading("refresh", "Trade In", `Jami ${total} ta ariza`)}
+        ${tradeinTabs("list", all)}
+        <form class="toolbar" method="get" action="/tradein/requests" style="margin-top:14px">
+          <input name="q" value="${q}" placeholder="Tovar, holati yoki telefon">
+          <select name="status"><option value="">Barcha holatlar</option>
+            ${Object.entries(TRADEIN_STATUS).map(([k, [l]]) => html`<option value="${k}" ${k === status ? "selected" : ""}>${l}</option>`)}
+          </select>
+          <button>${icon("search")}Ko'rsatish</button>
+        </form>
+        <div class="scroll"><table>
+          <tr><th>#</th><th>Mijoz</th><th>Tovar</th><th>Holati</th><th class="num">Rasm</th><th>Holat</th><th>Sana</th></tr>
+          ${list.map(
+            (r) => html`<tr><td class="muted"><a href="/tradein/${r.id}">${r.id}</a></td>
+              <td>${person(r.user.fullName, r.userId, r.phone, `/clients/${String(r.userId)}`)}</td>
+              <td><a href="/tradein/${r.id}">${r.product}</a></td>
+              <td class="small" style="max-width:360px;white-space:pre-line">${r.condition.length > 160 ? `${r.condition.slice(0, 159)}…` : r.condition}</td>
+              <td class="num">${r.photos.length || html`<span class="muted">—</span>`}</td>
+              <td>${tradeinStatus(r.status)}</td>
+              <td class="small muted" title="${ago(r.createdAt)}">${fmtDate(r.createdAt)}</td></tr>`,
+          )}
+          ${list.length ? "" : html`<tr><td colspan="7" class="empty">Ariza yo'q</td></tr>`}
+        </table></div>
+        ${pager(c, pageNo, total)}`,
+      ),
+    );
+  });
+
+  app.get("/tradein/:id{[0-9]+}", async (c) => {
+    const r = await prisma.tradeInRequest.findUnique({ where: { id: Number(c.req.param("id")) }, include: { user: true } });
+    if (!r) return c.html(page("Topilmadi", "/tradein", html`<h1>Ariza topilmadi</h1><a class="btn" href="/tradein/requests">${icon("arrowLeft")}Arizalar</a>`), 404);
+    const post = postUrl(r.channelChatId, r.channelMessageId);
+    return c.html(
+      page(
+        `Trade In #${r.id}`,
+        "/tradein",
+        html`<p><a class="btn" href="/tradein/requests">${icon("arrowLeft")}Arizalar</a></p>
+        ${heading("refresh", `Trade In #${r.id} · ${r.product}`, html`${tradeinStatus(r.status)} · ${fmtDate(r.createdAt)}`, post ? html`<a class="btn" href="${post}" target="_blank" rel="noopener">${icon("send")}Kanaldagi post</a>` : "")}
+        <div class="cols">
+          ${panel(
+            "image",
+            `Rasmlar (${r.photos.length})`,
+            r.photos.length
+              ? html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">${r.photos.map(
+                  (_, i) => html`<a href="/tradein/${r.id}/photo/${i}" target="_blank" rel="noopener"><img src="/tradein/${r.id}/photo/${i}" alt="Rasm ${i + 1}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--line, #e5e7eb)"></a>`,
+                )}</div>`
+              : html`<div class="muted">Mijoz rasm yuklamagan</div>`,
+          )}
+          <div class="stack">
+            ${panel(
+              "package",
+              "Ariza",
+              html`<dl class="kv">
+                <dt>Tovar</dt><dd><b>${r.product}</b></dd>
+                <dt>Holati</dt><dd style="white-space:pre-line">${r.condition}</dd>
+                <dt>Telefon</dt><dd>${r.phone}</dd>
+              </dl>`,
+            )}
+            ${panel("users", "Mijoz", person(r.user.fullName, r.userId, r.user.username ? `@${r.user.username}` : r.phone, `/clients/${String(r.userId)}`))}
+          </div>
+        </div>`,
+      ),
+    );
+  });
+
+  /** Ariza rasmi — Telegram serveridan olib beriladi (bot tokeni brauzerga chiqmaydi). */
+  app.get("/tradein/:id{[0-9]+}/photo/:n{[0-9]+}", async (c) => {
+    const r = await prisma.tradeInRequest.findUnique({ where: { id: Number(c.req.param("id")) }, select: { photos: true } });
+    const fileId = r?.photos[Number(c.req.param("n"))];
+    if (!fileId) return c.text("Not found", 404);
+    try {
+      const file = await api.getFile(fileId);
+      if (!file.file_path) return c.text("Not found", 404);
+      const res = await fetch(`https://api.telegram.org/file/bot${config.BOT_TOKEN}/${file.file_path}`);
+      if (!res.ok || !res.body) return c.text("Telegram error", 502);
+      return new Response(res.body, {
+        headers: { "Content-Type": res.headers.get("content-type")?.startsWith("image/") ? res.headers.get("content-type")! : "image/jpeg", "Cache-Control": "private, max-age=3600" },
+      });
+    } catch (err) {
+      logger.warn({ err }, "tradein photo fetch failed");
+      return c.text("Telegram error", 502);
+    }
   });
 
   // ── Zakazlar ──
