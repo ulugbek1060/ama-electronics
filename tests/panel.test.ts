@@ -38,7 +38,6 @@ describe.skipIf(!DB)("web panel", () => {
         sent.push({ chat, kind: "text", text });
         return { message_id: 1 };
       },
-      getFile: async (fileId: string) => ({ file_id: fileId, file_unique_id: "u", file_path: fileId === "gone" ? undefined : `photos/${fileId}.jpg` }),
       sendPhoto: async (chat: number, photo: unknown, o: { caption?: string } = {}) => {
         if (chat === 503) throw blockedErr();
         sent.push({ chat, kind: "photo", text: o.caption, photo });
@@ -411,7 +410,7 @@ describe.skipIf(!DB)("web panel", () => {
     expect((await post("/nasiya/toggle", {}, "https://evil.example")).status).toBe(403);
   });
 
-  it("trade in: yoqish, kanal holati, arizalar ro'yxati, ariza sahifasi va rasm", async () => {
+  it("trade in: yoqish, kanal holati, arizalar ro'yxati va ariza sahifasi", async () => {
     const svc = await import("../src/services/tradein.ts");
     const flashOf = (res: Response) => decodeURIComponent(res.headers.get("location") ?? "");
     const view = async (path: string) => (await (await get(path)).text()).replaceAll("&#39;", "'");
@@ -429,38 +428,19 @@ describe.skipIf(!DB)("web panel", () => {
     expect(page).toContain("Mijozlar botda");
     expect(await svc.tradeinAvailability()).toBe("ok");
 
-    await prisma.tradeInRequest.create({ data: { userId: 501n, product: "iPhone 12 <Pro>", condition: "Ideal\nbatareya 90%", photos: ["p1", "gone"], phone: "+998901112233", channelChatId: -100900n, channelMessageId: 55 } });
-    await prisma.tradeInRequest.create({ data: { userId: 501n, product: "Galaxy S21", condition: "Ekrani singan", phone: "+998901112233", status: "cancelled" } });
+    await prisma.tradeInRequest.create({ data: { userId: 501n, product: "iPhone 12 <Pro>", condition: "", phone: "+998901112233", channelChatId: -100900n, channelMessageId: 55 } });
+    await prisma.tradeInRequest.create({ data: { userId: 501n, product: "Galaxy S21", condition: "", phone: "+998901112233", status: "cancelled" } });
     const list = await view("/tradein/requests");
     expect(list).toContain("iPhone 12 &lt;Pro&gt;");
     expect(list).toContain("Galaxy S21");
     expect(await view("/tradein/requests?status=new")).not.toContain("Galaxy S21");
-    expect(await view("/tradein/requests?q=singan")).not.toContain("iPhone 12");
+    expect(await view("/tradein/requests?q=galaxy")).not.toContain("iPhone 12");
 
     const one = await view("/tradein/1");
-    expect(one).toContain("Rasmlar (2)");
-    expect(one).toContain("/tradein/1/photo/1");
+    expect(one).toContain("iPhone 12 &lt;Pro&gt;");
     expect(one).toContain("https://t.me/c/900/55");
     expect((await get("/tradein/99")).status).toBe(404);
     expect(await (await get("/clients/501")).text()).toContain("Trade In arizalari (2)");
-
-    // rasm Telegramdan olib beriladi
-    const realFetch = globalThis.fetch;
-    let asked = "";
-    globalThis.fetch = (async (url: string) => {
-      asked = String(url);
-      return new Response(new Uint8Array([1, 2, 3]), { headers: { "content-type": "image/jpeg" } });
-    }) as typeof fetch;
-    try {
-      const img = await get("/tradein/1/photo/0");
-      expect(img.status).toBe(200);
-      expect(img.headers.get("content-type")).toBe("image/jpeg");
-      expect(asked).toContain("/photos/p1.jpg");
-      expect((await get("/tradein/1/photo/1")).status).toBe(404); // file_path yo'q
-      expect((await get("/tradein/1/photo/5")).status).toBe(404);
-    } finally {
-      globalThis.fetch = realFetch;
-    }
 
     expect(flashOf(await post("/tradein/channel/unlink", {}))).toContain("uzildi");
     expect(await svc.tradeinChannel()).toBeNull();

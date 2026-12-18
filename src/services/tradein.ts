@@ -1,6 +1,7 @@
 /**
- * Trade In (narxlash): mijoz eski tovarining nomi va holatini yozadi, xohlasa rasmlarini yuklaydi —
+ * Trade In (narxlash): mijoz eski tovarining nomini yozadi va tasdiqlaydi —
  * ariza Trade In kanaliga post bo'lib tushadi, kanal xodimlari mijoz bilan bog'lanib narxini aytadi.
+ * (Jadvaldagi condition / photos ustunlari avvalgi versiyadan qolgan — endi to'ldirilmaydi.)
  * Yoqish/o'chirish va kanal — settings jadvalida (tradein_*), kanal botni admin qilib yoki /link orqali ulanadi.
  */
 import { GrammyError, type Api } from "grammy";
@@ -15,10 +16,6 @@ import { deleteRawSettings, getRawSetting, setRawSettings } from "./settings.ts"
 
 export const PRODUCT_MIN = 2;
 export const PRODUCT_MAX = 200;
-export const CONDITION_MIN = 3;
-export const CONDITION_MAX = 1000;
-/** Bitta arizadagi rasmlar (Telegram albomi 10 tagacha). */
-export const PHOTOS_MAX = 10;
 
 // ───────────── Sozlamalar ─────────────
 
@@ -99,8 +96,6 @@ export function tradeinChannelText(r: TradeInRequest, client: Client, footer?: s
   const text = t(L, "tradein-channel", {
     id: String(r.id),
     product: escapeHtml(r.product),
-    condition: escapeHtml(r.condition),
-    photos: r.photos.length ? t(L, "tradein-photos-count", { n: String(r.photos.length) }) : t(L, "tradein-photos-none"),
     phone: escapeHtml(r.phone),
     client: mention(client),
     userId: String(client.id),
@@ -108,13 +103,7 @@ export function tradeinChannelText(r: TradeInRequest, client: Client, footer?: s
   return footer ? `${text}\n\n${footer}` : text;
 }
 
-const messageId = (m: unknown): number | undefined =>
-  m && typeof m === "object" && "message_id" in m && typeof m.message_id === "number" ? m.message_id : undefined;
-
-/**
- * Arizani Trade In kanaliga yuboradi: avval rasmlar (bitta yoki albom), keyin ularga javob tarzida
- * ariza matni «📞 Mijoz bilan bog'lanish» tugmasi bilan (albomga tugma biriktirib bo'lmaydi).
- */
+/** Arizani Trade In kanaliga «📞 Mijoz bilan bog'lanish» tugmasi bilan yuboradi. */
 export async function sendTradeinToChannel(api: Api, requestId: number): Promise<void> {
   const r = await prisma.tradeInRequest.findUnique({ where: { id: requestId }, include: { user: true } });
   if (!r) throw new Error(`tradein request ${requestId} not found`);
@@ -122,19 +111,10 @@ export async function sendTradeinToChannel(api: Api, requestId: number): Promise
   if (!ch?.botIsAdmin) throw new TradeinChannelError();
   const chatId = Number(ch.chatId);
 
-  let photoMsg: number | undefined;
-  if (r.photos.length === 1) {
-    photoMsg = messageId(await api.sendPhoto(chatId, r.photos[0]!));
-  } else if (r.photos.length > 1) {
-    const sent = await api.sendMediaGroup(chatId, r.photos.slice(0, PHOTOS_MAX).map((media) => ({ type: "photo" as const, media })));
-    photoMsg = Array.isArray(sent) ? messageId(sent[0]) : undefined;
-  }
-
   const m = await withClientButton(clientUrls(r.user, r.phone), t(config.GROUP_LOCALE, "btn-contact-client"), (kb) =>
     api.sendMessage(chatId, tradeinChannelText(r, r.user), {
       parse_mode: "HTML",
       link_preview_options: { is_disabled: true },
-      ...(photoMsg ? { reply_parameters: { message_id: photoMsg, allow_sending_without_reply: true } } : {}),
       ...(kb ? { reply_markup: kb } : {}),
     }),
   );

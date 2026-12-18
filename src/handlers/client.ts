@@ -299,7 +299,7 @@ async function showMyOrders(ctx: Ctx): Promise<void> {
   if (tradeins.length) lines.push(...(lines.length ? [""] : []), `<b>${ctx.t("my-tradein-title")}</b>`, "");
   for (const r of tradeins) {
     lines.push(
-      `<b>#${r.id}</b> · ${escapeHtml(r.product)}${r.photos.length ? ` · 🖼 ${r.photos.length}` : ""}`,
+      `<b>#${r.id}</b> · ${escapeHtml(r.product)}`,
       `    ${ctx.t(`tradein-status-${r.status}`)} · ${date(r.createdAt)}`,
     );
     if (r.status === "new") kb.text(ctx.t("btn-cancel-tradein", { id: String(r.id) }), `tx:${r.id}`).row();

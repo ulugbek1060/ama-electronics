@@ -51,7 +51,7 @@ import {
   setNasiyaEnabled,
 } from "../services/nasiya.ts";
 import { startOfTashkentDay } from "../services/orders.ts";
-import { clearTradeinChannel, PHOTOS_MAX, setTradeinEnabled, tradeinAvailability, tradeinChannel, tradeinEnabled } from "../services/tradein.ts";
+import { clearTradeinChannel, setTradeinEnabled, tradeinAvailability, tradeinChannel, tradeinEnabled } from "../services/tradein.ts";
 import { setBanned } from "../services/users.ts";
 import { icon, type IconName } from "./icons.ts";
 import { ago, avatar, flash, fmtDate, heading, kpi, memberEventBadge, memberEventIcon, page, panel, person, STATUS_LABEL, statusBadge, tabs } from "./layout.ts";
@@ -640,7 +640,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
                   `Trade In arizalari (${u.tradeIns.length})`,
                   html`${u.tradeIns.map(
                     (r) => html`<div style="margin:6px 0"><div class="row" style="justify-content:space-between"><a href="/tradein/${r.id}"><b>#${r.id} · ${r.product}</b></a>${tradeinStatus(r.status)}</div>
-                      <div class="small muted">${r.photos.length ? `${r.photos.length} ta rasm · ` : ""}${fmtDate(r.createdAt)}</div></div>`,
+                      <div class="small muted">${fmtDate(r.createdAt)}</div></div>`,
                   )}`,
                 )
               : ""}
@@ -1685,7 +1685,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
       page(
         "Trade In",
         "/tradein",
-        html`${heading("refresh", "Trade In", "Mijoz eski tovarining nomi, holati va rasmlarini yuboradi — ariza Trade In kanaliga tushadi")}
+        html`${heading("refresh", "Trade In", "Mijoz eski tovarining nomini yozib tasdiqlaydi — ariza Trade In kanaliga tushadi")}
         ${tradeinTabs("set", total)}
         <div style="height:14px"></div>
         ${flashFrom(c)}
@@ -1736,9 +1736,8 @@ export function createPanel({ api, botUsername }: Deps): Hono {
             "info",
             "Qanday ishlaydi",
             html`<ol class="small" style="margin:0;padding-left:18px;line-height:1.7">
-              <li>Mijoz «🔄 Trade In» ni bosadi, tovar nomini va holatini yozadi.</li>
-              <li>Xohlasa ${PHOTOS_MAX} tagacha rasm yuklaydi (ixtiyoriy).</li>
-              <li>Tekshirib «✅ Yuborish» ni bosadi — ariza rasmlari bilan kanalga tushadi.</li>
+              <li>Mijoz «🔄 Trade In» ni bosadi va tovar nomini yozadi.</li>
+              <li>«✅ Yuborish» ni bosadi — ariza kanalga tushadi.</li>
               <li>Kanal xodimi «📞 Mijoz bilan bog'lanish» orqali mijozga narxni aytadi.</li>
             </ol>`,
           )}
@@ -1766,7 +1765,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
     const where: Prisma.TradeInRequestWhereInput = {
       ...(status in TRADEIN_STATUS ? { status } : {}),
-      ...(q ? { OR: [{ product: { contains: q, mode: "insensitive" } }, { condition: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }] } : {}),
+      ...(q ? { OR: [{ product: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }] } : {}),
     };
     const [total, all, list] = await Promise.all([
       prisma.tradeInRequest.count({ where }),
@@ -1780,24 +1779,22 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         html`${heading("refresh", "Trade In", `Jami ${total} ta ariza`)}
         ${tradeinTabs("list", all)}
         <form class="toolbar" method="get" action="/tradein/requests" style="margin-top:14px">
-          <input name="q" value="${q}" placeholder="Tovar, holati yoki telefon">
+          <input name="q" value="${q}" placeholder="Tovar yoki telefon">
           <select name="status"><option value="">Barcha holatlar</option>
             ${Object.entries(TRADEIN_STATUS).map(([k, [l]]) => html`<option value="${k}" ${k === status ? "selected" : ""}>${l}</option>`)}
           </select>
           <button>${icon("search")}Ko'rsatish</button>
         </form>
         <div class="scroll"><table>
-          <tr><th>#</th><th>Mijoz</th><th>Tovar</th><th>Holati</th><th class="num">Rasm</th><th>Holat</th><th>Sana</th></tr>
+          <tr><th>#</th><th>Mijoz</th><th>Tovar</th><th>Holat</th><th>Sana</th></tr>
           ${list.map(
             (r) => html`<tr><td class="muted"><a href="/tradein/${r.id}">${r.id}</a></td>
               <td>${person(r.user.fullName, r.userId, r.phone, `/clients/${String(r.userId)}`)}</td>
               <td><a href="/tradein/${r.id}">${r.product}</a></td>
-              <td class="small" style="max-width:360px;white-space:pre-line">${r.condition.length > 160 ? `${r.condition.slice(0, 159)}…` : r.condition}</td>
-              <td class="num">${r.photos.length || html`<span class="muted">—</span>`}</td>
               <td>${tradeinStatus(r.status)}</td>
               <td class="small muted" title="${ago(r.createdAt)}">${fmtDate(r.createdAt)}</td></tr>`,
           )}
-          ${list.length ? "" : html`<tr><td colspan="7" class="empty">Ariza yo'q</td></tr>`}
+          ${list.length ? "" : html`<tr><td colspan="5" class="empty">Ariza yo'q</td></tr>`}
         </table></div>
         ${pager(c, pageNo, total)}`,
       ),
@@ -1815,49 +1812,18 @@ export function createPanel({ api, botUsername }: Deps): Hono {
         html`<p><a class="btn" href="/tradein/requests">${icon("arrowLeft")}Arizalar</a></p>
         ${heading("refresh", `Trade In #${r.id} · ${r.product}`, html`${tradeinStatus(r.status)} · ${fmtDate(r.createdAt)}`, post ? html`<a class="btn" href="${post}" target="_blank" rel="noopener">${icon("send")}Kanaldagi post</a>` : "")}
         <div class="cols">
-          ${panel(
-            "image",
-            `Rasmlar (${r.photos.length})`,
-            r.photos.length
-              ? html`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px">${r.photos.map(
-                  (_, i) => html`<a href="/tradein/${r.id}/photo/${i}" target="_blank" rel="noopener"><img src="/tradein/${r.id}/photo/${i}" alt="Rasm ${i + 1}" loading="lazy" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid var(--line, #e5e7eb)"></a>`,
-                )}</div>`
-              : html`<div class="muted">Mijoz rasm yuklamagan</div>`,
-          )}
-          <div class="stack">
             ${panel(
               "package",
               "Ariza",
               html`<dl class="kv">
                 <dt>Tovar</dt><dd><b>${r.product}</b></dd>
-                <dt>Holati</dt><dd style="white-space:pre-line">${r.condition}</dd>
                 <dt>Telefon</dt><dd>${r.phone}</dd>
               </dl>`,
             )}
             ${panel("users", "Mijoz", person(r.user.fullName, r.userId, r.user.username ? `@${r.user.username}` : r.phone, `/clients/${String(r.userId)}`))}
-          </div>
         </div>`,
       ),
     );
-  });
-
-  /** Ariza rasmi — Telegram serveridan olib beriladi (bot tokeni brauzerga chiqmaydi). */
-  app.get("/tradein/:id{[0-9]+}/photo/:n{[0-9]+}", async (c) => {
-    const r = await prisma.tradeInRequest.findUnique({ where: { id: Number(c.req.param("id")) }, select: { photos: true } });
-    const fileId = r?.photos[Number(c.req.param("n"))];
-    if (!fileId) return c.text("Not found", 404);
-    try {
-      const file = await api.getFile(fileId);
-      if (!file.file_path) return c.text("Not found", 404);
-      const res = await fetch(`https://api.telegram.org/file/bot${config.BOT_TOKEN}/${file.file_path}`);
-      if (!res.ok || !res.body) return c.text("Telegram error", 502);
-      return new Response(res.body, {
-        headers: { "Content-Type": res.headers.get("content-type")?.startsWith("image/") ? res.headers.get("content-type")! : "image/jpeg", "Cache-Control": "private, max-age=3600" },
-      });
-    } catch (err) {
-      logger.warn({ err }, "tradein photo fetch failed");
-      return c.text("Telegram error", 502);
-    }
   });
 
   // ── Zakazlar ──

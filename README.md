@@ -75,14 +75,12 @@ nomli birinchi kompaniyaga ko'chiriladi — panelda nomini o'zgartiring.
 
 ## Trade In (narxlash)
 
-Mijoz eski tovarini baholatadi: «🔄 Trade In (narxlash)» → **tovar nomi** (2–200 belgi) → **holati** (3–1000 belgi,
-bir necha qator bo'lishi mumkin) → **rasmlar — ixtiyoriy** (10 tagacha, albom ham bo'ladi; «⏭ Rasmsiz davom etish»)
-→ tasdiqlash ekrani (nomi / holati / rasmlarni o'zgartirish) → «✅ Yuborish».
-Ariza Trade In kanaliga tushadi: avval rasmlar (bitta rasm yoki albom), ularga javob tarzida ariza matni
-«📞 Mijoz bilan bog'lanish» tugmasi bilan. Mijoz «📋 Mening zakazlarim» dan bekor qilsa — postga izoh qo'shilib, tugma olinadi.
+Mijoz eski tovarini baholatadi: «🔄 Trade In (narxlash)» → **tovar nomi** (2–200 belgi) → tasdiqlash ekrani
+(«✅ Yuborish» / «✏️ Nomini o'zgartirish») → ariza Trade In kanaliga «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi.
+Holati va rasm so'ralmaydi — xodim mijoz bilan bog'lanib aniqlaydi. Mijoz «📋 Mening zakazlarim» dan bekor qilsa —
+postga izoh qo'shilib, tugma olinadi.
 
-Holatlar: telefonsiz mijozdan avval raqam so'raladi; holatni rasm izohi (caption) bilan ham yozsa bo'ladi;
-holat so'ralganda izohsiz rasm yuborilsa — saqlanadi va holat qayta so'raladi; fayl/video yuborilsa — «rasm sifatida yuboring»;
+Holatlar: telefonsiz mijozdan avval raqam so'raladi; tasdiqlash ekranida yangi matn yozilsa — nomi almashadi;
 taqiqlangan so'zlar, ban va kunlik limit (Trade In arizalari alohida sanaladi) tekshiriladi; ikki marta bosish — bitta ariza;
 kanalga yuborilmasa — ariza «yetmadi» deb belgilanadi, adminlarga xabar boradi.
 
@@ -90,7 +88,7 @@ Sozlash — web panel → **🔄 Trade In**:
 1. Kanalni ulash: botni kanalga admin qiling (post joylash, tahrirlash, taklif havolasi) → bot yuborgan ro'yxatdan
    «🔄 Trade In arizalari» (yoki kanalda `/link`). Bitta Trade In kanali bo'ladi — yangisi ulansa avvalgisi uziladi.
 2. «Yoqish». Tugma mijozga faqat yoqilgan va kanal ulangan (bot admin) bo'lsa ko'rinadi; bot huquqi olinsa — yashirinadi, adminlarga xabar boradi.
-«Arizalar» bo'limida qidiruv va holat bo'yicha filtr, ariza sahifasida rasmlar (Telegramdan panel orqali olinadi) va kanaldagi postga havola.
+«Arizalar» bo'limida qidiruv va holat bo'yicha filtr, ariza sahifasida kanaldagi postga havola.
 
 ## Admin panel — `/admin`
 
@@ -114,7 +112,7 @@ Brauzerda mijozlar, kategoriyalar va zakazlarni boshqarish uchun. `.env` da `PAN
 - **🗂 Kategoriyalar** — qo'shish, 3 tilda nomini tahrirlash, tartibini o'zgartirish, yashirish, o'chirish (zakazi yo'q bo'lsa), Instagram havolasi.
 - **📦 Zakazlar** — holat va kategoriya bo'yicha filtr.
 - **💳 Nasiya** — yoqish/o'chirish, nasiya kompaniyalari (har birining shartlari, muddat va foizlari, chegaralari, kanali); «Arizalar» bo'limi.
-- **🔄 Trade In** — yoqish/o'chirish, arizalar kanali (holati, uzish), arizalar ro'yxati va rasmlari.
+- **🔄 Trade In** — yoqish/o'chirish, arizalar kanali (holati, uzish), arizalar ro'yxati.
 
 Panel faqat shu kompyuter/serverning o'zidan ochiladi (`127.0.0.1`). Serverda internetdan ochish uchun uni nginx + HTTPS orqasiga qo'ying; parolni kuchli qiling.
 

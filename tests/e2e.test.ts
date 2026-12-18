@@ -681,8 +681,6 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
   const CLIENT4 = 114; // telefonsiz yangi mijoz
   const TI = "🔄 Trade In (narxlash)";
   const tradeinSvc = () => import("../src/services/tradein.ts");
-  const photo = (from: number, fileId: string, extra: Record<string, unknown> = {}) =>
-    pm(from, { photo: [{ file_id: `${fileId}_s`, file_unique_id: `${fileId}s`, width: 90, height: 90 }, { file_id: fileId, file_unique_id: fileId, width: 800, height: 800 }], ...extra });
   const menuButtons = () => last("sendPhoto", CLIENT)!.payload.reply_markup.keyboard.flat().map((b: any) => b.text);
 
   it("trade in: o'chiq — ko'rinmaydi; kanal botni admin qilish orqali ulanadi; yoqilgach tugma chiqadi", async () => {
@@ -719,86 +717,42 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     expect(menuButtons()).toContain(TI);
   });
 
-  it("trade in: nom → holat → rasmlar → o'zgartirish → kanalga albom + matn", async () => {
+  it("trade in: faqat tovar nomi → tasdiqlash → kanal", async () => {
     calls = [];
     await text(CLIENT, TI);
     expect(shown()).toContain("Tovar nomini yozing");
-    // nom so'ralganda rasm — avval nomi
-    calls = [];
-    await photo(CLIENT, "early");
-    expect(shown()).toContain("Avval tovar nomini yozing");
+    expect(lastKb()).toEqual(["m"]);
     calls = [];
     await text(CLIENT, "A");
     expect(shown()).toContain("Tovar nomi 2 dan 200 belgigacha");
     calls = [];
     await text(CLIENT, "  iPhone 12   Pro 128GB ");
     expect(shown()).toContain("📦 Tovar: <b>iPhone 12 Pro 128GB</b>");
-    expect(shown()).toContain("holatini tasvirlab bering");
-    expect(lastKb()).toEqual(["ti:p", "m"]);
+    expect(shown()).not.toContain("Holati");
+    expect(lastKb()).toEqual(["ti:go", "ti:p", "m"]);
+    // tasdiqlashda yangi matn — nomi almashadi
     calls = [];
-    await text(CLIENT, "ok");
-    expect(shown()).toContain("3 dan 1000 belgigacha");
-    calls = [];
-    await text(CLIENT, "Ideal holatda\nbatareya 87%,   qutisi bor");
-    expect(shown()).toContain("rasmlarini yuboring (ixtiyoriy, 10 tagacha)");
-    expect(lastKb()).toEqual(["ti:ok", "ti:c", "m"]);
-    // matn — rasm yoki tugma kutilmoqda
-    calls = [];
-    await text(CLIENT, "salom");
-    expect(shown()).toContain("Rasm yuboring yoki pastdagi tugmani bosing");
-    // fayl — rasm sifatida yuborish so'raladi
-    calls = [];
-    await pm(CLIENT, { document: { file_id: "doc1", file_unique_id: "d1", mime_type: "image/jpeg" } });
-    expect(shown()).toContain("oddiy rasm (photo) sifatida");
-    calls = [];
-    await photo(CLIENT, "ph1");
-    expect(shown()).toContain("1 ta rasm qabul qilindi");
-    expect(lastKb()).toEqual(["ti:ok", "ti:fx", "ti:c", "m"]);
-    await photo(CLIENT, "ph2");
-    expect(shown()).toContain("2 ta rasm qabul qilindi");
-    calls = [];
-    await cb(CLIENT, "ti:ok");
-    let txt = shown();
-    expect(txt).toContain("📦 Tovar: <b>iPhone 12 Pro 128GB</b>");
-    expect(txt).toContain("📝 Holati: Ideal holatda\nbatareya 87%, qutisi bor");
-    expect(txt).toContain("🖼 Rasmlar: 2 ta");
-    expect(lastKb()).toEqual(["ti:go", "ti:p", "ti:c", "ti:f", "m"]);
-
-    // holatini o'zgartirish → yana tasdiqlash
-    await cb(CLIENT, "ti:c");
-    expect(shown()).toContain("Hozirgi: <i>Ideal holatda");
-    expect(lastKb()).toEqual(["ti:cf", "m"]);
-    calls = [];
-    await text(CLIENT, "Yaxshi holatda, ekranida mayda tirnalish bor");
-    expect(shown()).toContain("📝 Holati: Yaxshi holatda, ekranida mayda tirnalish bor");
-    expect(shown()).toContain("🖼 Rasmlar: 2 ta");
-    // nomini o'zgartirishdan voz kechish
+    await text(CLIENT, "iPhone 12 Pro 256GB");
+    expect(shown()).toContain("<b>iPhone 12 Pro 256GB</b>");
+    // nomini o'zgartirish
     await cb(CLIENT, "ti:p");
-    expect(shown()).toContain("Hozirgi: <i>iPhone 12 Pro 128GB</i>");
-    await cb(CLIENT, "ti:cf");
-    expect(lastKb()[0]).toBe("ti:go");
-    // tasdiqlash bosqichida matn — tugmalar eslatiladi
-    calls = [];
-    await text(CLIENT, "qalay");
-    expect(sentTo(CLIENT).some((p) => String(p.text).includes("tugmalardan foydalaning"))).toBe(true);
-
+    expect(shown()).toContain("Tovar nomini yozing");
+    await text(CLIENT, "iPhone 12 Pro 128GB");
     calls = [];
     await cb(CLIENT, "ti:go");
-    const album = last("sendMediaGroup", TCH)!.payload;
-    expect(album.media.map((m: any) => m.media)).toEqual(["ph1", "ph2"]);
     const post = last("sendMessage", TCH)!.payload;
     expect(post.text).toContain("🔄 <b>Trade In #1</b>");
     expect(post.text).toContain("📦 Tovar: <b>iPhone 12 Pro 128GB</b>");
-    expect(post.text).toContain("📝 Holati: Yaxshi holatda, ekranida mayda tirnalish bor");
-    expect(post.text).toContain("🖼 Rasmlar: 2 ta");
     expect(post.text).toContain(`ID: <code>${CLIENT}</code>`);
-    expect(post.reply_parameters.message_id).toBeGreaterThan(0);
+    expect(post.text).not.toContain("Holati");
     expect(post.reply_markup.inline_keyboard[0][0].url).toBe(`https://t.me/user${CLIENT}`);
+    expect(last("sendPhoto", TCH)).toBeUndefined();
     expect(shown()).toContain("<b>#1</b> Trade In arizangiz qabul qilindi");
     expect(await prisma.tradeInRequest.findUnique({ where: { id: 1 } })).toMatchObject({
       userId: BigInt(CLIENT),
       product: "iPhone 12 Pro 128GB",
-      photos: ["ph1", "ph2"],
+      condition: "",
+      photos: [],
       status: "new",
       channelChatId: BigInt(TCH),
     });
@@ -807,49 +761,34 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     await cb(CLIENT, "ti:go");
     expect(calls.some((c) => c.payload.chat_id === TCH)).toBe(false);
     expect(await prisma.tradeInRequest.count()).toBe(1);
-  });
 
-  it("trade in: rasmsiz va rasm izohi bilan holat", async () => {
+    // ikkinchi ariza (keyingi test bekor qilishni tekshiradi)
     await text(CLIENT, TI);
     await text(CLIENT, "Samsung S21");
-    await text(CLIENT, "Yangi kabi, qutisi bor");
-    calls = [];
-    await cb(CLIENT, "ti:ok");
-    expect(shown()).toContain("🖼 Rasmlar: yo'q");
-    calls = [];
     await cb(CLIENT, "ti:go");
-    expect(last("sendPhoto", TCH)).toBeUndefined();
-    expect(last("sendMediaGroup", TCH)).toBeUndefined();
-    expect(last("sendMessage", TCH)!.payload.text).toContain("🖼 Rasmlar: yo'q");
-    expect(last("sendMessage", TCH)!.payload.reply_parameters).toBeUndefined();
+    expect(await prisma.tradeInRequest.count()).toBe(2);
+  });
 
-    // holat — rasm izohida; izohsiz rasm saqlanib, holat so'raladi
-    await text(CLIENT, TI);
-    await text(CLIENT, "AirPods Pro 2");
+  it("trade in: avvalgi versiya bosqichlari va tugmalari — boshidan", async () => {
+    await prisma.userState.upsert({
+      where: { userId: BigInt(CLIENT) },
+      create: { userId: BigInt(CLIENT), step: "t_photos", data: { product: "x", condition: "y", photos: [] } },
+      update: { step: "t_photos", data: { product: "x", condition: "y", photos: [] } },
+    });
     calls = [];
-    await photo(CLIENT, "box");
-    expect(shown()).toContain("Rasm saqlandi. Endi tovar holatini");
+    await text(CLIENT, "salom");
+    expect(shown()).toContain("Tovar nomini yozing");
     calls = [];
-    await photo(CLIENT, "case", { caption: "Ishlatilgan, chap quloqchin biroz past" });
-    expect(shown()).toContain("2 ta rasm qabul qilindi");
-    // rasmlarni o'chirish
     await cb(CLIENT, "ti:fx");
-    expect(shown()).toContain("rasmlarini yuboring");
-    await photo(CLIENT, "case2");
-    await cb(CLIENT, "ti:ok");
-    expect(shown()).toContain("📝 Holati: Ishlatilgan, chap quloqchin biroz past");
-    expect(shown()).toContain("🖼 Rasmlar: 1 ta");
-    calls = [];
-    await cb(CLIENT, "ti:go");
-    expect(last("sendPhoto", TCH)!.payload.photo).toBe("case2");
-    expect(await prisma.tradeInRequest.findUnique({ where: { id: 3 } })).toMatchObject({ photos: ["case2"] });
+    expect(shown()).toContain("Tovar nomini yozing");
+    await cb(CLIENT, "m");
   });
 
   it("trade in: «Mening zakazlarim» da ko'rinadi va bekor qilinadi; eski tugmalar ta'sirsiz", async () => {
     calls = [];
     await text(CLIENT, "/my");
     expect(shown()).toContain("Trade In arizalari");
-    expect(shown()).toContain("<b>#1</b> · iPhone 12 Pro 128GB · 🖼 2");
+    expect(shown()).toContain("<b>#1</b> · iPhone 12 Pro 128GB");
     expect(kbData(last("sendMessage", CLIENT)!.payload)).toContain("tx:1");
     calls = [];
     await cb(CLIENT, "tx:1");

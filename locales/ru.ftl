@@ -216,39 +216,13 @@ tradein-ask-product =
     📦 Напишите название товара.
     Например: iPhone 12 Pro 128GB, Samsung Galaxy S21
 tradein-product-invalid = ⚠️ Название товара должно быть от { $min } до { $max } символов.
-tradein-line-product = 📦 Товар: <b>{ $product }</b>
-tradein-ask-condition =
-    📝 Опишите состояние товара: царапины/сколы, состояние батареи, есть ли коробка и аксессуары, был ли в ремонте и т.д.
-    Например: Идеальное состояние, батарея 87%, есть коробка и зарядка
-tradein-condition-invalid = ⚠️ Опишите состояние от { $min } до { $max } символов.
-tradein-current = Сейчас: <i>{ $value }</i>
-tradein-ask-photos =
-    🖼 Отправьте фото товара (необязательно, до { $max } шт.) — с фото оценка точнее.
-    Если фото нет — нажмите «⏭ Продолжить без фото».
-tradein-photos-got = ✅ Получено фото: { $n }. Можете отправить ещё (до { $max }) или нажмите «✅ Продолжить».
-tradein-photos-full = ✅ Получено фото: { $n } — это максимум ({ $max }). Нажмите «✅ Продолжить».
-tradein-photos-max = ⚠️ Можно отправить не больше { $max } фото. Нажмите «✅ Продолжить».
-tradein-photos-hint = 🖼 Отправьте фото или нажмите кнопку ниже.
-btn-tradein-photos-done = ✅ Продолжить ({ $n } фото)
-btn-tradein-photos-clear = 🗑 Удалить фото
-btn-tradein-skip-photos = ⏭ Продолжить без фото
-tradein-photo-early = 📦 Сначала напишите название товара, фото я попрошу позже.
-tradein-photo-need-condition = 🖼 Фото сохранено. Теперь опишите состояние товара текстом.
-tradein-photo-only = 🖼 Пожалуйста, отправьте фото как обычное изображение (photo), а не файл или видео.
 tradein-confirm =
     Проверьте заявку:
 
     📦 Товар: <b>{ $product }</b>
-    📝 Состояние: { $condition }
-    🖼 Фото: { $photos }
     📞 Телефон: { $phone }
-tradein-photos-count = { $n } шт.
-tradein-photos-none = нет
 btn-tradein-send = ✅ Отправить
 btn-tradein-edit-product = ✏️ Изменить название
-btn-tradein-edit-condition = 📝 Изменить состояние
-btn-tradein-edit-photos = 🖼 Изменить фото
-tradein-use-buttons = 👇 Чтобы отправить или изменить заявку, используйте кнопки.
 tradein-sent = ✅ Ваша заявка Trade In <b>#{ $id }</b> принята! Наши специалисты оценят товар и свяжутся с вами.
 btn-tradein-again = 🔄 Ещё Trade In
 tradein-send-error = Не удалось отправить заявку. Админ уведомлён, попробуйте позже.
@@ -262,8 +236,6 @@ tradein-channel =
     🔄 <b>Trade In #{ $id }</b>
 
     📦 Товар: <b>{ $product }</b>
-    📝 Состояние: { $condition }
-    🖼 Фото: { $photos }
 
     📞 { $phone }
     👤 { $client } · ID: <code>{ $userId }</code>
