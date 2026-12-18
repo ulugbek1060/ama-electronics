@@ -6,7 +6,7 @@
  *    (foizlar ko'rsatilmaydi) va bitta «✅ Tasdiqlash» tugmasi; oxirida — umumiy xabar
  *    (mos kelmaganlar, «Boshlang'ich to'lovni o'zgartirish», «Narxni o'zgartirish»)
  * 5) «✅ Tasdiqlash»: ariza (barcha muddatlar hisobi bilan) shu kompaniya kanaliga yuboriladi,
- *    kompaniya mijoz bilan bog'lanib muddatni kelishadi. Boshqa kompaniyaga ham alohida ariza berish mumkin.
+ *    kompaniya mijoz bilan bog'lanib muddatni kelishadi. Shu kompaniya xabari qoladi, qolgan takliflar o'chiriladi.
  * Ustama faqat nasiyaga qolgan summaga (narx − boshlang'ich to'lov) qo'shiladi.
  */
 import { Composer, InlineKeyboard, Keyboard } from "grammy";
@@ -135,10 +135,10 @@ function companyMessage(ctx: Ctx, c: CompanyFull, d: NasiyaDraft): { text: strin
 async function showOffers(ctx: Ctx, d: NasiyaDraft): Promise<void> {
   const companies = await readyCompanies();
   if (!companies.length) return showOff(ctx);
-  await setState(ctx.dbUser.id, { step: "n_offers", data: d });
 
   const msg = ctx.callbackQuery?.message;
   if (msg) await ctx.api.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
+  const msgs: number[] = [];
 
   const skipped: string[] = [];
   let okCount = 0;
@@ -150,7 +150,7 @@ async function showOffers(ctx: Ctx, d: NasiyaDraft): Promise<void> {
     }
     okCount++;
     const m = companyMessage(ctx, c, d);
-    await ctx.reply(m.text, { ...SEND_OPTS, reply_markup: m.kb });
+    msgs.push((await ctx.reply(m.text, { ...SEND_OPTS, reply_markup: m.kb })).message_id);
   }
 
   const lines = [
@@ -167,7 +167,15 @@ async function showOffers(ctx: Ctx, d: NasiyaDraft): Promise<void> {
     .row()
     .text(ctx.t("btn-nasiya-change-amount"), "n:a")
     .row();
-  await ctx.reply(clip(lines.join("\n")), { ...SEND_OPTS, reply_markup: navRow(ctx, kb) });
+  msgs.push((await ctx.reply(clip(lines.join("\n")), { ...SEND_OPTS, reply_markup: navRow(ctx, kb) })).message_id);
+  await setState(ctx.dbUser.id, { step: "n_offers", data: { ...d, msgs } });
+}
+
+/** Takliflar xabarlarini o'chiradi (`keep` — qoldiriladigan xabar). */
+async function deleteOffers(ctx: Ctx, s: State | null, keep?: number): Promise<void> {
+  if (s?.step !== "n_offers" || !Array.isArray(s.data.msgs) || !ctx.chat) return;
+  const ids = s.data.msgs.filter((id) => id !== keep);
+  if (ids.length) await ctx.api.deleteMessages(ctx.chat.id, ids).catch(() => {});
 }
 
 // ───────────── Callbacklar ─────────────
@@ -188,15 +196,19 @@ priv.callbackQuery("n", async (ctx) => {
 /** Narxni o'zgartirish. */
 priv.callbackQuery("n:a", async (ctx) => {
   await ack(ctx);
-  if (amountOf(await getState(ctx.dbUser.id)) === null) return startNasiya(ctx);
+  const s = await getState(ctx.dbUser.id);
+  if (amountOf(s) === null) return startNasiya(ctx);
+  await deleteOffers(ctx, s, ctx.callbackQuery.message?.message_id);
   await askAmount(ctx);
 });
 
 /** Boshlang'ich to'lov: bor / yo'q tanlovi. */
 priv.callbackQuery("n:d", async (ctx) => {
   await ack(ctx);
-  const amount = amountOf(await getState(ctx.dbUser.id));
+  const s = await getState(ctx.dbUser.id);
+  const amount = amountOf(s);
   if (amount === null) return startNasiya(ctx);
+  await deleteOffers(ctx, s, ctx.callbackQuery.message?.message_id);
   await askDown(ctx, amount);
 });
 
@@ -219,7 +231,8 @@ priv.callbackQuery("n:d0", async (ctx) => {
 
 /** «✅ Tasdiqlash»: hamma narsa qayta tekshiriladi, ariza shu kompaniya kanaliga yuboriladi. */
 priv.callbackQuery(/^n:c:(\d+)$/, async (ctx) => {
-  const d = draftOf(await getState(ctx.dbUser.id));
+  const s = await getState(ctx.dbUser.id);
+  const d = draftOf(s);
   if (!d || !ctx.dbUser.phone) {
     await ack(ctx);
     return startNasiya(ctx);
@@ -252,11 +265,14 @@ priv.callbackQuery(/^n:c:(\d+)$/, async (ctx) => {
       terms: companyTerms(c.plans, d.amount, d.down),
     },
   });
-  // holat saqlanadi: mijoz boshqa kompaniyaga ham ariza berishi mumkin
   const kb = new InlineKeyboard().text(ctx.t("btn-my"), "my").row().text(ctx.t("btn-home"), "m").row();
   try {
     await sendNasiyaToChannel(ctx.api, order.id);
-    await render(ctx, ctx.t("nasiya-sent", { id: order.id, company: escapeHtml(c.name) }), kb);
+    // shu kompaniya xabari qoladi (tagida «yuborildi»), qolgan takliflar o'chiriladi
+    await clearState(userId);
+    await deleteOffers(ctx, s, ctx.callbackQuery.message?.message_id);
+    const sent = ctx.t("nasiya-sent", { id: order.id, company: escapeHtml(c.name) });
+    await render(ctx, clip(`${companyMessage(ctx, c, d).text}\n\n${sent}`), kb);
   } catch (err) {
     logger.error({ err, orderId: order.id }, "send nasiya to channel failed");
     await prisma.nasiyaOrder.update({ where: { id: order.id }, data: { status: "failed" } });

@@ -58,14 +58,14 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
       ...(txt.startsWith("/") ? { entities: [{ type: "bot_command", offset: 0, length: txt.split(" ")[0].length }] } : {}),
     });
   const contact = (from: number, owner = from) => pm(from, { contact: { phone_number: `99890${owner}0000`, first_name: "C", user_id: owner } });
-  const cb = (from: number, data: string, chatId = from) =>
+  const cb = (from: number, data: string, chatId = from, messageId = ++msgId) =>
     send({
       callback_query: {
         id: String(updateId),
         from: user(from),
         chat_instance: "x",
         data,
-        message: { message_id: ++msgId, date: 0, chat: { id: chatId, type: chatId < 0 ? "channel" : "private" }, text: "x" },
+        message: { message_id: messageId, date: 0, chat: { id: chatId, type: chatId < 0 ? "channel" : "private" }, text: "x" },
       },
     });
   const last = (method: string, chatId?: number) =>
@@ -490,8 +490,10 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
 
     // admin shu orada foizni o'zgartirdi — arizaga joriy foiz bilan hisob tushadi
     await prisma.nasiyaPlan.updateMany({ where: { companyId: uzum, months: 12 }, data: { percent: 40 } });
+    const offerIds = ((await prisma.userState.findUnique({ where: { userId: BigInt(CLIENT) } }))!.data as any).msgs as number[];
+    expect(offerIds).toHaveLength(3); // Alif, Uzum, umumiy xabar
     calls = [];
-    await cb(CLIENT, `n:c:${uzum}`);
+    await cb(CLIENT, `n:c:${uzum}`, CLIENT, offerIds[1]); // Uzum xabaridagi tugma
     const post = last("sendMessage", NCH2)!.payload;
     expect(post.text).toContain("Nasiya zakaz #1</b> · Uzum\n\n💰 Narxi: 10 000 000 so'm");
     expect(post.text).not.toContain("📦");
@@ -500,7 +502,13 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     expect(post.text).toContain("▫️ 12 oy (ustama 40%) — oyiga 816 667 so'm, jami 12 800 000 so'm");
     expect(post.reply_markup.inline_keyboard[0][0].url).toBe("https://t.me/user111"); // «📞 Mijoz bilan bog'lanish»
     expect(last("sendMessage", NCH)).toBeUndefined(); // boshqa kompaniyaga bormaydi
-    expect(last("editMessageText", CLIENT)!.payload.text).toContain("#1</b> nasiya arizangiz «Uzum» ga yuborildi"); // shu kompaniya xabari
+    // shu kompaniya xabari qoladi (tagida «yuborildi»), qolgan takliflar (Alif va umumiy xabar) o'chiriladi
+    const kept = last("editMessageText", CLIENT)!.payload.text;
+    expect(kept).toContain("🏦 <b>Uzum</b>");
+    expect(kept).toContain("12 oy — oyiga <b>816 667 so'm</b>");
+    expect(kept).toContain("#1</b> nasiya arizangiz «Uzum» ga yuborildi");
+    expect(last("deleteMessages", CLIENT)!.payload.message_ids).toEqual([offerIds[0], offerIds[2]]);
+    expect(last("editMessageText", CLIENT)!.payload.message_id).toBe(offerIds[1]);
     expect(await prisma.nasiyaOrder.findUnique({ where: { id: 1 } })).toMatchObject({
       companyId: uzum,
       companyName: "Uzum",
@@ -515,14 +523,13 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
       channelChatId: BigInt(NCH2),
     });
 
-    // ikki marta bosish — takroriy ariza; boshqa kompaniyaga esa mumkin
+    // ikki marta bosish yoki o'chirilgan xabarning tugmasi — yangi ariza yo'q, nasiya boshidan
     calls = [];
     await cb(CLIENT, `n:c:${uzum}`);
-    expect(alert()).toMatchObject({ text: expect.stringContaining("24 soat"), show_alert: true });
-    expect(calls.some((c) => c.method === "sendMessage")).toBe(false);
+    expect(shown()).toContain("Tovar narxini so'mda yozing");
     await cb(CLIENT, `n:c:${alif}`);
-    expect(last("sendMessage", NCH)!.payload.text).toContain("Nasiya zakaz #2</b> · Alif");
-    expect(await prisma.nasiyaOrder.count()).toBe(2);
+    expect(last("sendMessage", NCH)).toBeUndefined();
+    expect(await prisma.nasiyaOrder.count()).toBe(1);
   });
 
   it("nasiya: boshlang'ich to'lovsiz — kompaniya talabi bo'lsa mos kelmaydi; eski tugmalar ta'sirsiz", async () => {
@@ -539,13 +546,13 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     expect(footer.text).toContain("Mos kelmagan kompaniyalar:\n🏦 <b>Uzum</b> — ⚠️ Boshlang'ich to'lov kamida 2 400 000 so'm");
     await cb(CLIENT, `n:c:${uzum}`); // mos kelmaydigan kompaniyaning eski tugmasi
     expect(alert()).toMatchObject({ text: expect.stringContaining("kamida 2 400 000"), show_alert: true });
-    expect(await prisma.nasiyaOrder.count()).toBe(2);
+    expect(await prisma.nasiyaOrder.count()).toBe(1);
     // avvalgi versiyaning muddat / «Zakaz berish» tugmalari — nasiya boshidan
     calls = [];
     await cb(CLIENT, `n:t:${alif}:3`);
     expect(shown()).toContain("Tovar narxini so'mda yozing");
     await cb(CLIENT, "n:y");
-    expect(await prisma.nasiyaOrder.count()).toBe(2);
+    expect(await prisma.nasiyaOrder.count()).toBe(1);
     await cb(CLIENT, "m");
   });
 

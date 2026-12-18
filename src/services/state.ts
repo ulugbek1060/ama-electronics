@@ -9,7 +9,7 @@ export type State =
   // «✅ Tasdiqlash» tugmasi bilan) → ariza kompaniya kanaliga. Eski bosqichlar (n_product, n_confirm, …) — nasiya boshidan.
   | { step: "n_amount"; data: Record<string, never> }
   | { step: "n_down"; data: { amount: number } }
-  | { step: "n_offers"; data: NasiyaDraft };
+  | { step: "n_offers"; data: NasiyaDraft & { msgs?: number[] } }; // msgs — kompaniya xabarlari va umumiy xabar
 
 export type NasiyaDraft = { amount: number; down: number };
 
