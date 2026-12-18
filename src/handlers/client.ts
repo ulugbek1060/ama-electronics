@@ -13,28 +13,22 @@ import { escapeHtml, findBannedWord } from "../lib/text.ts";
 import { ack, grid, idArg, navRow, render } from "../lib/ui.ts";
 import { logger } from "../logger.ts";
 import { categories, categoryLabel, getCategory, getCategoryBySlug, groupForCategory } from "../services/catalog.ts";
-import {
-  countToday,
-  GroupUnavailableError,
-  isDuplicate,
-  markCancelledInGroup,
-  contactDmRecentlySent,
-  sendClientContact,
-  sendOrderToGroup,
-} from "../services/orders.ts";
+import { countToday, GroupUnavailableError, isDuplicate, refreshGroupOrder, sendClientContact, sendOrderToGroup } from "../services/orders.ts";
 import { fmtSum, nasiyaAvailability, orderTerms, refreshNasiyaPost, termMonths } from "../services/nasiya.ts";
-import { getNumberSetting, getSetting } from "../services/settings.ts";
+import { getSetting } from "../services/settings.ts";
 import { clearState, getState, setState } from "../services/state.ts";
 import { notifyAdmins, setSourceOnce } from "../services/users.ts";
 import { refreshTradeinPost, tradeinAvailability } from "../services/tradein.ts";
 import { handleNasiyaText, startNasiya } from "./nasiya.ts";
+import { blockedReason, phoneKeyboard, requestPhone } from "./shared.ts";
 import { handleTradeinText, startTradein } from "./tradein.ts";
 
 export const clientHandlers = new Composer<Ctx>();
 const priv = clientHandlers.chatType("private");
 
-/** Til tanlanmagan bo'lsa deep link dagi bo'lim shu yerda kutib turadi. */
+/** Til tanlanmagan bo'lsa deep link dagi bo'lim shu yerda kutib turadi (xotira cheklangan). */
 const pendingCategory = new Map<string, number>();
+const PENDING_MAX = 5000;
 
 // ───────────── Ekranlar ─────────────
 
@@ -91,11 +85,7 @@ function langKeyboard(): InlineKeyboard {
 }
 
 /** 3-qadam: faqat o'z Telegram raqamini ulashish tugmasi (request_contact). */
-async function askPhone(ctx: Ctx, categoryId?: number): Promise<void> {
-  await setState(ctx.dbUser.id, { step: "phone", data: { categoryId } });
-  const kb = new Keyboard().requestContact(ctx.t("btn-send-phone")).resized().oneTime();
-  await ctx.reply(ctx.t("phone-ask"), { reply_markup: kb });
-}
+const askPhone = (ctx: Ctx, categoryId?: number) => requestPhone(ctx, { categoryId });
 
 /** 4-qadam: bo'lim tanlash. */
 async function showCategories(ctx: Ctx): Promise<void> {
@@ -114,10 +104,8 @@ async function askProduct(ctx: Ctx, categoryId: number): Promise<void> {
   if (ctx.dbUser.isBanned) return void (await render(ctx, ctx.t("order-banned"), navRow(ctx, new InlineKeyboard())));
   const group = await groupForCategory(cat.id);
   if (!group?.botIsAdmin) return void (await render(ctx, ctx.t("order-no-group"), back));
-  const limit = await getNumberSetting("daily_limit");
-  if ((await countToday(ctx.dbUser.id)) >= limit) {
-    return void (await render(ctx, ctx.t("order-limit", { limit }), navRow(ctx, new InlineKeyboard())));
-  }
+  const reason = await blockedReason(ctx, countToday);
+  if (reason) return void (await render(ctx, reason, navRow(ctx, new InlineKeyboard())));
 
   await setState(ctx.dbUser.id, { step: "product", data: { categoryId: cat.id } });
   await render(ctx, ctx.t("ask-product", { category: escapeHtml(categoryLabel(cat, ctx.lang)) }), back);
@@ -140,7 +128,7 @@ priv.command("start", async (ctx) => {
     const orderId = Number(ow[1]);
     const pressed = await prisma.orderContact.count({ where: { orderId, userId: ctx.dbUser.id } });
     if (pressed) {
-      if (!contactDmRecentlySent(ctx.from.id, orderId)) await sendClientContact(ctx.api, ctx.from.id, orderId, ctx.lang);
+      await sendClientContact(ctx.api, ctx.from.id, orderId, ctx.lang);
       return;
     }
   }
@@ -155,7 +143,10 @@ priv.command("start", async (ctx) => {
   await clearState(ctx.dbUser.id);
 
   if (!ctx.dbUser.lang) {
-    if (categoryId) pendingCategory.set(ctx.dbUser.id.toString(), categoryId);
+    if (categoryId) {
+      if (pendingCategory.size >= PENDING_MAX) pendingCategory.clear();
+      pendingCategory.set(ctx.dbUser.id.toString(), categoryId);
+    }
     await ctx.reply(t("uz", "lang-choose"), { reply_markup: langKeyboard() });
     return;
   }
@@ -239,9 +230,8 @@ priv.callbackQuery("oy", async (ctx) => {
   const userId = ctx.dbUser.id;
   const { categoryId, product } = s.data;
 
-  if (ctx.dbUser.isBanned) return ack(ctx, ctx.t("order-banned"), true);
-  const limit = await getNumberSetting("daily_limit");
-  if ((await countToday(userId)) >= limit) return ack(ctx, ctx.t("order-limit", { limit }), true);
+  const reason = await blockedReason(ctx, countToday);
+  if (reason) return ack(ctx, reason, true);
   if (await isDuplicate(userId, product)) return ack(ctx, ctx.t("order-duplicate"), true);
   await ack(ctx);
   await clearState(userId);
@@ -315,13 +305,13 @@ priv.callbackQuery("my", async (ctx) => {
 });
 
 priv.callbackQuery(/^ox:(\d+)$/, async (ctx) => {
-  const o = await prisma.order.findUnique({ where: { id: idArg(ctx) }, include: { user: true } });
-  if (!o || o.userId !== ctx.dbUser.id || o.status !== "new") {
+  const id = idArg(ctx);
+  const res = await prisma.order.updateMany({ where: { id, userId: ctx.dbUser.id, status: "new" }, data: { status: "cancelled" } });
+  if (!res.count) {
     await ack(ctx, ctx.t("order-not-found"), true);
     return showMyOrders(ctx);
   }
-  const res = await prisma.order.updateMany({ where: { id: o.id, status: "new" }, data: { status: "cancelled" } });
-  if (res.count) await markCancelledInGroup(ctx.api, o);
+  await refreshGroupOrder(ctx.api, id);
   await ack(ctx, ctx.t("order-cancelled"));
   await showMyOrders(ctx);
 });
@@ -434,15 +424,14 @@ priv.on("message:text", async (ctx, next) => {
   const text = ctx.message.text.trim().replace(/\s+/g, " ");
 
   if (s.step === "phone") {
-    await ctx.reply(ctx.t("phone-own-only"), {
-      reply_markup: new Keyboard().requestContact(ctx.t("btn-send-phone")).resized().oneTime(),
-    });
+    await ctx.reply(ctx.t("phone-own-only"), { reply_markup: phoneKeyboard(ctx) });
     return;
   }
   if (await handleNasiyaText(ctx, s, text)) return;
   // holati ko'p qatorli bo'lishi mumkin — asl matn beriladi
   if (await handleTradeinText(ctx, s, ctx.message.text)) return;
-  if (s.step === "product") {
+  // tasdiqlash bosqichida yangi matn — mahsulot nomini almashtirish (xuddi shu tekshiruvlar bilan)
+  if (s.step === "product" || s.step === "confirm") {
     if (text.length < 2 || text.length > 200) {
       await ctx.reply(ctx.t("product-invalid"));
       return;
@@ -452,10 +441,6 @@ priv.on("message:text", async (ctx, next) => {
       await ctx.reply(ctx.t("order-bad-word", { word: bad }));
       return;
     }
-    return showConfirm(ctx, s.data.categoryId, text);
-  }
-  // tasdiqlash bosqichida yangi matn — mahsulot nomini almashtirish
-  if (s.step === "confirm" && text.length >= 2 && text.length <= 200) {
     return showConfirm(ctx, s.data.categoryId, text);
   }
   return next();

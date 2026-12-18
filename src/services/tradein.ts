@@ -4,14 +4,13 @@
  * (Jadvaldagi condition / photos ustunlari avvalgi versiyadan qolgan — endi to'ldirilmaydi.)
  * Yoqish/o'chirish va kanal — settings jadvalida (tradein_*), kanal botni admin qilib yoki /link orqali ulanadi.
  */
-import { GrammyError, type Api } from "grammy";
+import type { Api } from "grammy";
 import { config } from "../config.ts";
 import { prisma } from "../db.ts";
-import type { TradeInRequest, User } from "../generated/prisma/client.ts";
+import type { TradeInRequest } from "../generated/prisma/client.ts";
 import { t } from "../i18n.ts";
 import { escapeHtml } from "../lib/text.ts";
-import { logger } from "../logger.ts";
-import { clientUrls, mention, startOfTashkentDay, withClientButton } from "./orders.ts";
+import { clientUrls, editPost, mention, type Person, sendPost, startOfTashkentDay } from "./orders.ts";
 import { deleteRawSettings, getRawSetting, setRawSettings } from "./settings.ts";
 
 export const PRODUCT_MIN = 2;
@@ -40,12 +39,8 @@ export type TradeinChannel = { chatId: bigint; title: string; link: string; botI
 export async function tradeinChannel(): Promise<TradeinChannel | null> {
   const raw = await getRawSetting(K.chatId);
   if (!/^-?\d+$/.test(raw)) return null;
-  return {
-    chatId: BigInt(raw),
-    title: await getRawSetting(K.title),
-    link: await getRawSetting(K.link),
-    botIsAdmin: (await getRawSetting(K.botAdmin)) === "1",
-  };
+  const [title, link, botAdmin] = await Promise.all([getRawSetting(K.title), getRawSetting(K.link), getRawSetting(K.botAdmin)]);
+  return { chatId: BigInt(raw), title, link, botIsAdmin: botAdmin === "1" };
 }
 
 /** Kanalni ulaydi; avval boshqa kanal ulangan bo'lsa — uning nomi qaytariladi. */
@@ -89,9 +84,7 @@ export async function countTradeinToday(userId: bigint): Promise<number> {
 
 export class TradeinChannelError extends Error {}
 
-type Client = Pick<User, "id" | "fullName" | "username">;
-
-export function tradeinChannelText(r: TradeInRequest, client: Client, footer?: string): string {
+export function tradeinChannelText(r: TradeInRequest, client: Person, footer?: string): string {
   const L = config.GROUP_LOCALE;
   const text = t(L, "tradein-channel", {
     id: String(r.id),
@@ -109,15 +102,7 @@ export async function sendTradeinToChannel(api: Api, requestId: number): Promise
   if (!r) throw new Error(`tradein request ${requestId} not found`);
   const ch = await tradeinChannel();
   if (!ch?.botIsAdmin) throw new TradeinChannelError();
-  const chatId = Number(ch.chatId);
-
-  const m = await withClientButton(clientUrls(r.user, r.phone), t(config.GROUP_LOCALE, "btn-contact-client"), (kb) =>
-    api.sendMessage(chatId, tradeinChannelText(r, r.user), {
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      ...(kb ? { reply_markup: kb } : {}),
-    }),
-  );
+  const m = await sendPost(api, Number(ch.chatId), tradeinChannelText(r, r.user), clientUrls(r.user, r.phone));
   await prisma.tradeInRequest.update({ where: { id: r.id }, data: { channelChatId: ch.chatId, channelMessageId: m.message_id } });
 }
 
@@ -127,14 +112,5 @@ export async function refreshTradeinPost(api: Api, requestId: number): Promise<v
   if (!r?.channelChatId || !r.channelMessageId) return;
   const footer = r.status === "cancelled" ? t(config.GROUP_LOCALE, "tradein-channel-cancelled") : undefined;
   const urls = r.status === "new" ? clientUrls(r.user, r.phone) : [];
-  await withClientButton(urls, t(config.GROUP_LOCALE, "btn-contact-client"), (kb) =>
-    api.editMessageText(Number(r.channelChatId), r.channelMessageId!, tradeinChannelText(r, r.user, footer), {
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      ...(kb ? { reply_markup: kb } : {}),
-    }),
-  ).catch((err) => {
-    if (err instanceof GrammyError && /message is not modified/i.test(err.description)) return;
-    logger.warn({ err, requestId }, "refresh tradein post failed");
-  });
+  await editPost(api, Number(r.channelChatId), r.channelMessageId, tradeinChannelText(r, r.user, footer), urls, { tradeinId: requestId });
 }

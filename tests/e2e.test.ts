@@ -266,6 +266,20 @@ describe.skipIf(!DB)("e2e: mijoz zakazi → sotuvchilar kanali", () => {
     expect(last("sendMessage", GROUP)).toBeUndefined();
   });
 
+  it("tasdiqlash bosqichida nomini almashtirganda ham taqiqlangan so'z tekshiriladi", async () => {
+    const { setSetting } = await import("../src/services/settings.ts");
+    await setSetting("banned_words", "kazino");
+    await cb(CLIENT, `oc:${smartId}`);
+    await text(CLIENT, "Redmi Note 13");
+    expect(shown()).toContain("Zakazingizni tekshiring");
+    await text(CLIENT, "Kazino telefon");
+    expect(shown()).toContain("taqiqlangan so'z");
+    await text(CLIENT, "x");
+    expect(shown()).toContain("2 dan 200");
+    await setSetting("banned_words", "");
+    await cb(CLIENT, "m");
+  });
+
   it("mijoz zakazni bekor qiladi → kanalda belgilanadi, endi qabul qilib bo'lmaydi", async () => {
     await cb(CLIENT, `oc:${smartId}`);
     await text(CLIENT, "Samsung S23");

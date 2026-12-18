@@ -3,29 +3,22 @@
  * 1) «🔄 Trade In»  2) tovar nomi  3) tasdiqlash («✅ Yuborish» / «✏️ Nomini o'zgartirish»)
  * 4) ariza Trade In kanaliga «📞 Mijoz bilan bog'lanish» tugmasi bilan tushadi.
  */
-import { Composer, InlineKeyboard, Keyboard } from "grammy";
+import { Composer, InlineKeyboard } from "grammy";
 import type { Ctx } from "../context.ts";
 import { prisma } from "../db.ts";
 import { escapeHtml, findBannedWord } from "../lib/text.ts";
 import { ack, navRow, render } from "../lib/ui.ts";
 import { logger } from "../logger.ts";
-import { getNumberSetting, getSetting } from "../services/settings.ts";
+import { getSetting } from "../services/settings.ts";
 import { clearState, getState, setState, type State } from "../services/state.ts";
 import { countTradeinToday, PRODUCT_MAX, PRODUCT_MIN, sendTradeinToChannel, TradeinChannelError, tradeinAvailability } from "../services/tradein.ts";
 import { notifyAdmins } from "../services/users.ts";
+import { blockedReason, requestPhone } from "./shared.ts";
 
 export const tradeinHandlers = new Composer<Ctx>();
 const priv = tradeinHandlers.chatType("private");
 
 const home = (ctx: Ctx) => navRow(ctx, new InlineKeyboard());
-
-/** Ariza berish mumkinmi (bloklanmagan, kunlik limit). Mumkin bo'lmasa — sababi (matn). */
-async function blockedReason(ctx: Ctx): Promise<string | null> {
-  if (ctx.dbUser.isBanned) return ctx.t("order-banned");
-  const limit = await getNumberSetting("daily_limit");
-  if ((await countTradeinToday(ctx.dbUser.id)) >= limit) return ctx.t("order-limit", { limit });
-  return null;
-}
 
 async function showOff(ctx: Ctx): Promise<void> {
   await clearState(ctx.dbUser.id);
@@ -41,13 +34,11 @@ const productOf = (s: State | null): string | null =>
 export async function startTradein(ctx: Ctx): Promise<void> {
   await clearState(ctx.dbUser.id);
   if ((await tradeinAvailability()) !== "ok") return showOff(ctx);
-  const reason = await blockedReason(ctx);
+  const reason = await blockedReason(ctx, countTradeinToday);
   if (reason) return void (await render(ctx, reason, home(ctx)));
 
   if (!ctx.dbUser.phone) {
-    await setState(ctx.dbUser.id, { step: "phone", data: { next: "tradein" } });
-    const kb = new Keyboard().requestContact(ctx.t("btn-send-phone")).resized().oneTime();
-    await ctx.reply(ctx.t("phone-ask"), { reply_markup: kb });
+    await requestPhone(ctx, { next: "tradein" });
     return;
   }
   await askProduct(ctx);
@@ -95,7 +86,7 @@ priv.callbackQuery("ti:go", async (ctx) => {
     await ack(ctx);
     return showOff(ctx);
   }
-  const reason = await blockedReason(ctx);
+  const reason = await blockedReason(ctx, countTradeinToday);
   if (reason) return ack(ctx, reason, true);
   await ack(ctx);
   await clearState(userId);

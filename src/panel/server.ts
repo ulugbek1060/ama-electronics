@@ -64,7 +64,10 @@ type Deps = { api: Api; botUsername: string };
 
 // ───────────── Sessiya ─────────────
 
-const secret = config.PANEL_SECRET ?? createHash("sha256").update(`panel:${config.BOT_TOKEN}`).digest("hex");
+// Kalitga parol ham qo'shilgan: PANEL_PASSWORD almashtirilsa, eski sessiyalar avtomatik bekor bo'ladi.
+const secret = createHash("sha256")
+  .update(`panel:${config.PANEL_SECRET ?? config.BOT_TOKEN}:${config.PANEL_PASSWORD ?? ""}`)
+  .digest();
 const sign = (v: string) => createHmac("sha256", secret).update(v).digest("base64url");
 
 function makeSession(): string {
@@ -75,7 +78,7 @@ function makeSession(): string {
 function validSession(v: string | undefined): boolean {
   if (!v) return false;
   const [exp, sig] = v.split(".");
-  if (!exp || !sig || Number(exp) < Date.now() / 1000) return false;
+  if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now() / 1000) return false;
   const a = Buffer.from(sig);
   const b = Buffer.from(sign(exp));
   return a.length === b.length && timingSafeEqual(a, b);
@@ -87,15 +90,36 @@ function passwordOk(input: string): boolean {
   return Boolean(config.PANEL_PASSWORD) && timingSafeEqual(a, b);
 }
 
-/** Parolni taxmin qilishdan himoya: IP bo'yicha 15 daqiqada 5 ta xato. */
+/**
+ * Parolni taxmin qilishdan himoya: IP bo'yicha 15 daqiqada 5 ta xato, hammasi bo'lib — 50 ta.
+ * Umumiy chegara X-Forwarded-For ni almashtirib IP cheklovidan qochishga qarshi.
+ */
+const WINDOW_MS = 15 * 60_000;
+const PER_IP = 5;
+const GLOBAL = 50;
 const failures = new Map<string, { n: number; at: number }>();
+
+/**
+ * Haqiqiy mijoz IP si. X-Forwarded-For faqat so'rov mahalliy proksi (nginx) dan kelganda hisobga olinadi
+ * va uning OXIRGI qiymati olinadi — birinchilarini mijozning o'zi yozib yuborishi mumkin.
+ */
 function clientIp(c: Context): string {
-  return c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.env?.incoming?.socket?.remoteAddress || "?";
+  const socket: string = c.env?.incoming?.socket?.remoteAddress ?? "?";
+  const fromProxy = socket === "127.0.0.1" || socket === "::1" || socket === "::ffff:127.0.0.1";
+  const xff = c.req.header("x-forwarded-for");
+  return (fromProxy && xff?.split(",").at(-1)?.trim()) || socket;
 }
+
+function pruneFailures(): void {
+  const now = Date.now();
+  for (const [ip, f] of failures) if (now - f.at > WINDOW_MS) failures.delete(ip);
+}
+
 function blocked(ip: string): boolean {
-  const f = failures.get(ip);
-  if (f && Date.now() - f.at > 15 * 60_000) failures.delete(ip);
-  return (failures.get(ip)?.n ?? 0) >= 5;
+  pruneFailures();
+  let total = 0;
+  for (const f of failures.values()) total += f.n;
+  return (failures.get(ip)?.n ?? 0) >= PER_IP || total >= GLOBAL;
 }
 
 // ───────────── Yordamchilar ─────────────
@@ -103,6 +127,8 @@ function blocked(ip: string): boolean {
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const back = (c: Context, url: string, msg: string, kind: "ok" | "err" = "ok") =>
   c.redirect(`${url}${url.includes("?") ? "&" : "?"}${kind}=${encodeURIComponent(msg)}`, 303);
+/** ?page= — 1 dan 10 000 gacha (juda katta OFFSET bazani sekinlashtirmasin). */
+const pageParam = (c: Context) => Math.min(10_000, Math.max(1, Math.trunc(Number(c.req.query("page"))) || 1));
 const flashFrom = (c: Context) => (c.req.query("err") ? flash(c.req.query("err"), "err") : flash(c.req.query("ok")));
 
 function toSlug(s: string): string {
@@ -383,7 +409,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     const tab = ["active", "left", "events"].includes(c.req.query("tab") ?? "") ? c.req.query("tab")! : "events";
     const ch = /^-?\d+$/.test(c.req.query("ch") ?? "") ? BigInt(c.req.query("ch")!) : null;
     const q = str(c.req.query("q")).replace(/^@/, "");
-    const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
+    const pageNo = pageParam(c);
     const today = startOfTashkentDay();
     const week = new Date(Date.now() - 7 * 24 * 3600_000);
 
@@ -499,7 +525,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
   app.get("/clients", async (c) => {
     const q = str(c.req.query("q")).replace(/^@/, "");
     const filter = c.req.query("f") ?? "clients";
-    const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
+    const pageNo = pageParam(c);
     const and: Prisma.UserWhereInput[] = [];
     if (filter === "clients") and.push({ phone: { not: null } });
     if (filter === "banned") and.push({ isBanned: true });
@@ -850,6 +876,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
     return html`<span class="tag ${tone}">${label}</span>`;
   };
   const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+  let broadcastStarting = false;
 
   app.get("/broadcasts", async (c) => {
     const [active, history, ...counts] = await Promise.all([
@@ -983,12 +1010,17 @@ export function createPanel({ api, botUsername }: Deps): Hono {
       if (file && file.size > PHOTO_MAX_BYTES) return back(c, "/broadcasts", "Rasm juda katta (10 MB gacha)", "err");
       const max = file ? CAPTION_MAX : TEXT_MAX;
       if (text.length > max) return back(c, "/broadcasts", `Matn juda uzun: ${text.length} belgi (ko'pi bilan ${max}${file ? ", rasm bilan" : ""})`, "err");
-      if (await activeBroadcast()) return back(c, "/broadcasts", "Oldingi xabar hali yuborilmoqda — tugashini kuting yoki to'xtating", "err");
-      if (!(await countAudience(audience))) return back(c, "/broadcasts", "Bu guruhda hech kim yo'q", "err");
-
-      const photo = file ? { data: new Uint8Array(await file.arrayBuffer()), name: file.name || "photo.jpg" } : undefined;
-      const id = await startBroadcast(api, { text, audience, photo });
-      return back(c, "/broadcasts", `#${id} yuborilmoqda`);
+      // Ikki marta bosilsa (yoki ikki oynadan) bir vaqtda ikkita yuborish boshlanmasin
+      if (broadcastStarting || (await activeBroadcast())) return back(c, "/broadcasts", "Oldingi xabar hali yuborilmoqda — tugashini kuting yoki to'xtating", "err");
+      broadcastStarting = true;
+      try {
+        if (!(await countAudience(audience))) return back(c, "/broadcasts", "Bu guruhda hech kim yo'q", "err");
+        const photo = file ? { data: new Uint8Array(await file.arrayBuffer()), name: file.name || "photo.jpg" } : undefined;
+        const id = await startBroadcast(api, { text, audience, photo });
+        return back(c, "/broadcasts", `#${id} yuborilmoqda`);
+      } finally {
+        broadcastStarting = false;
+      }
     },
   );
 
@@ -1612,7 +1644,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
   app.get("/nasiya/orders", async (c) => {
     const status = c.req.query("status") ?? "";
     const company = Number(c.req.query("company")) || 0;
-    const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
+    const pageNo = pageParam(c);
     const where: Prisma.NasiyaOrderWhereInput = {
       ...(status in NASIYA_STATUS ? { status } : {}),
       ...(company ? { companyId: company } : {}),
@@ -1762,7 +1794,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
   app.get("/tradein/requests", async (c) => {
     const status = c.req.query("status") ?? "";
     const q = (c.req.query("q") ?? "").trim().slice(0, 100);
-    const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
+    const pageNo = pageParam(c);
     const where: Prisma.TradeInRequestWhereInput = {
       ...(status in TRADEIN_STATUS ? { status } : {}),
       ...(q ? { OR: [{ product: { contains: q, mode: "insensitive" } }, { phone: { contains: q } }] } : {}),
@@ -1830,7 +1862,7 @@ export function createPanel({ api, botUsername }: Deps): Hono {
   app.get("/orders", async (c) => {
     const status = c.req.query("status") ?? "";
     const cat = Number(c.req.query("cat")) || 0;
-    const pageNo = Math.max(1, Number(c.req.query("page")) || 1);
+    const pageNo = pageParam(c);
     const where: Prisma.OrderWhereInput = {
       ...(status in STATUS_LABEL ? { status: status as OrderStatus } : {}),
       ...(cat ? { categoryId: cat } : {}),

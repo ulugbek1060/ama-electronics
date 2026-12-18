@@ -9,7 +9,7 @@
  *    kompaniya mijoz bilan bog'lanib muddatni kelishadi. Shu kompaniya xabari qoladi, qolgan takliflar o'chiriladi.
  * Ustama faqat nasiyaga qolgan summaga (narx − boshlang'ich to'lov) qo'shiladi.
  */
-import { Composer, InlineKeyboard, Keyboard } from "grammy";
+import { Composer, InlineKeyboard } from "grammy";
 import type { Ctx } from "../context.ts";
 import { prisma } from "../db.ts";
 import { escapeHtml } from "../lib/text.ts";
@@ -29,9 +29,9 @@ import {
   readyCompany,
   sendNasiyaToChannel,
 } from "../services/nasiya.ts";
-import { getNumberSetting } from "../services/settings.ts";
 import { clearState, getState, setState, type NasiyaDraft, type State } from "../services/state.ts";
 import { notifyAdmins } from "../services/users.ts";
+import { blockedReason, requestPhone } from "./shared.ts";
 
 export const nasiyaHandlers = new Composer<Ctx>();
 const priv = nasiyaHandlers.chatType("private");
@@ -42,14 +42,6 @@ const SEND_OPTS = { parse_mode: "HTML" as const, link_preview_options: { is_disa
 
 const home = (ctx: Ctx, back?: string) => navRow(ctx, new InlineKeyboard(), back);
 const clip = (text: string) => (text.length > TEXT_LIMIT ? `${text.slice(0, TEXT_LIMIT - 1)}…` : text);
-
-/** Ariza berish mumkinmi (bloklanmagan, kunlik limit). Mumkin bo'lmasa — sababi (matn). */
-async function blockedReason(ctx: Ctx): Promise<string | null> {
-  if (ctx.dbUser.isBanned) return ctx.t("order-banned");
-  const limit = await getNumberSetting("daily_limit");
-  if ((await countNasiyaToday(ctx.dbUser.id)) >= limit) return ctx.t("order-limit", { limit });
-  return null;
-}
 
 async function showOff(ctx: Ctx): Promise<void> {
   await clearState(ctx.dbUser.id);
@@ -80,13 +72,11 @@ function ineligibleText(ctx: Ctx, e: Exclude<Eligibility, { ok: true }>): string
 export async function startNasiya(ctx: Ctx): Promise<void> {
   await clearState(ctx.dbUser.id);
   if ((await nasiyaAvailability()) !== "ok") return showOff(ctx);
-  const reason = await blockedReason(ctx);
+  const reason = await blockedReason(ctx, countNasiyaToday);
   if (reason) return void (await render(ctx, reason, home(ctx)));
 
   if (!ctx.dbUser.phone) {
-    await setState(ctx.dbUser.id, { step: "phone", data: { next: "nasiya" } });
-    const kb = new Keyboard().requestContact(ctx.t("btn-send-phone")).resized().oneTime();
-    await ctx.reply(ctx.t("phone-ask"), { reply_markup: kb });
+    await requestPhone(ctx, { next: "nasiya" });
     return;
   }
   await askAmount(ctx);
@@ -239,7 +229,7 @@ priv.callbackQuery(/^n:c:(\d+)$/, async (ctx) => {
     await ack(ctx);
     return showOff(ctx);
   }
-  const reason = await blockedReason(ctx);
+  const reason = await blockedReason(ctx, countNasiyaToday);
   if (reason) return ack(ctx, reason, true);
 
   const c = await readyCompany(Number(ctx.match[1]));

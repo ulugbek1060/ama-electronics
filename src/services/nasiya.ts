@@ -6,14 +6,13 @@
  * muddatni kompaniya mijoz bilan kelishadi.
  * Foizlar mijozga ko'rsatilmaydi — faqat oylik va jami to'lov.
  */
-import { GrammyError, type Api } from "grammy";
+import type { Api } from "grammy";
 import { config } from "../config.ts";
 import { prisma } from "../db.ts";
-import type { NasiyaCompany, NasiyaCondition, NasiyaOrder, NasiyaPlan, Prisma, User } from "../generated/prisma/client.ts";
+import type { NasiyaCompany, NasiyaCondition, NasiyaOrder, NasiyaPlan, Prisma } from "../generated/prisma/client.ts";
 import { t } from "../i18n.ts";
 import { escapeHtml } from "../lib/text.ts";
-import { logger } from "../logger.ts";
-import { clientUrls, mention, startOfTashkentDay, withClientButton } from "./orders.ts";
+import { clientUrls, editPost, mention, type Person, sendPost, startOfTashkentDay } from "./orders.ts";
 import { getRawSetting, setRawSettings } from "./settings.ts";
 
 /** Mijoz kiritadigan summaning texnik chegarasi (kompaniya chegarasi bo'lmasa ham). */
@@ -226,8 +225,6 @@ export async function countNasiyaToday(userId: bigint): Promise<number> {
 
 export class NasiyaChannelError extends Error {}
 
-type Client = Pick<User, "id" | "fullName" | "username">;
-
 /** Bir muddat bo'yicha hisob (ariza vaqtidagi foiz bilan). */
 export type NasiyaTerm = { months: number; percent: number; monthly: number; total: number };
 
@@ -248,7 +245,7 @@ export function orderTerms(o: Pick<NasiyaOrder, "terms" | "months" | "percent" |
 /** «6, 12» */
 export const termMonths = (terms: NasiyaTerm[]) => terms.map((x) => x.months).join(", ");
 
-export function nasiyaChannelText(o: NasiyaOrder, client: Client, footer?: string): string {
+export function nasiyaChannelText(o: NasiyaOrder, client: Person, footer?: string): string {
   const L = config.GROUP_LOCALE;
   const common = {
     id: o.id,
@@ -295,13 +292,7 @@ export async function sendNasiyaToChannel(api: Api, orderId: number): Promise<vo
   if (!ch?.channelChatId || !ch.botIsAdmin) throw new NasiyaChannelError();
   const chatId = ch.channelChatId;
 
-  const m = await withClientButton(clientUrls(o.user, o.phone), t(config.GROUP_LOCALE, "btn-contact-client"), (kb) =>
-    api.sendMessage(Number(chatId), nasiyaChannelText(o, o.user), {
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      ...(kb ? { reply_markup: kb } : {}),
-    }),
-  );
+  const m = await sendPost(api, Number(chatId), nasiyaChannelText(o, o.user), clientUrls(o.user, o.phone));
   await prisma.nasiyaOrder.update({ where: { id: o.id }, data: { channelChatId: chatId, channelMessageId: m.message_id } });
 }
 
@@ -311,14 +302,5 @@ export async function refreshNasiyaPost(api: Api, orderId: number): Promise<void
   if (!o?.channelChatId || !o.channelMessageId) return;
   const footer = o.status === "cancelled" ? t(config.GROUP_LOCALE, "nasiya-channel-cancelled") : undefined;
   const urls = o.status === "new" ? clientUrls(o.user, o.phone) : [];
-  await withClientButton(urls, t(config.GROUP_LOCALE, "btn-contact-client"), (kb) =>
-    api.editMessageText(Number(o.channelChatId), o.channelMessageId!, nasiyaChannelText(o, o.user, footer), {
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      ...(kb ? { reply_markup: kb } : {}),
-    }),
-  ).catch((err) => {
-    if (err instanceof GrammyError && /message is not modified/i.test(err.description)) return;
-    logger.warn({ err, orderId }, "refresh nasiya post failed");
-  });
+  await editPost(api, Number(o.channelChatId), o.channelMessageId, nasiyaChannelText(o, o.user, footer), urls, { nasiyaOrderId: orderId });
 }

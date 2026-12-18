@@ -33,6 +33,7 @@ model User {
 
   @@index([username])
   @@index([phone])
+  @@index([createdAt])
   @@map("users")
 }
 
@@ -102,6 +103,7 @@ model Order {
   @@index([userId, createdAt])
   @@index([status, categoryId])
   @@index([sellerId])
+  @@index([createdAt])
   @@map("orders")
 }
 

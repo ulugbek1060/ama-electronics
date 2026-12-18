@@ -9,7 +9,7 @@ import { categoryLabel, getCategory, groupForCategory } from "./catalog.ts";
 
 export class GroupUnavailableError extends Error {}
 
-type Person = Pick<User, "id" | "fullName" | "username">;
+export type Person = Pick<User, "id" | "fullName" | "username">;
 
 /** Ism (bosilsa profil ochiladi) + @username */
 export function mention(u: Person): string {
@@ -70,24 +70,8 @@ export async function sendOrderToGroup(api: Api, orderId: number): Promise<void>
   const group = await groupForCategory(o.categoryId);
   if (!category || !group || !group.botIsAdmin) throw new GroupUnavailableError();
 
-  const m = await withClientButton(clientUrls(o.user, o.phone), t(config.GROUP_LOCALE, "btn-contact-client"), (kb) =>
-    api.sendMessage(Number(group.chatId), groupOrderText(o, category, o.user), {
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      ...(kb ? { reply_markup: kb } : {}),
-      ...(group.threadId ? { message_thread_id: group.threadId } : {}),
-    }),
-  );
+  const m = await sendPost(api, Number(group.chatId), groupOrderText(o, category, o.user), clientUrls(o.user, o.phone), group.threadId ?? undefined);
   await prisma.order.update({ where: { id: o.id }, data: { groupChatId: group.chatId, groupMessageId: m.message_id } });
-}
-
-/** Birinchi bosgan sotuvchi oladi: status "new" bo'lsagina o'zgaradi (poyga holatidan himoya). */
-export async function claimOrder(orderId: number, sellerId: bigint): Promise<boolean> {
-  const res = await prisma.order.updateMany({
-    where: { id: orderId, status: "new" },
-    data: { status: "taken", sellerId, takenAt: new Date() },
-  });
-  return res.count === 1;
 }
 
 /*
@@ -119,11 +103,31 @@ export async function withClientButton<T>(urls: string[], label: string, send: (
   return send(undefined);
 }
 
+const POST_OPTS = { parse_mode: "HTML" as const, link_preview_options: { is_disabled: true } };
+const contactLabel = () => t(config.GROUP_LOCALE, "btn-contact-client");
+
+/** Kanalga post: matn + «📞 Mijoz bilan bog'lanish» (urls bo'sh bo'lsa — tugmasiz). */
+export function sendPost(api: Api, chatId: number, text: string, urls: string[], threadId?: number) {
+  return withClientButton(urls, contactLabel(), (kb) =>
+    api.sendMessage(chatId, text, { ...POST_OPTS, ...(kb ? { reply_markup: kb } : {}), ...(threadId ? { message_thread_id: threadId } : {}) }),
+  );
+}
+
+/** Kanal postini yangilaydi; «message is not modified» — jim, boshqa xatolar — logga. */
+export async function editPost(api: Api, chatId: number, messageId: number, text: string, urls: string[], log: Record<string, unknown>): Promise<void> {
+  await withClientButton(urls, contactLabel(), (kb) =>
+    api.editMessageText(chatId, messageId, text, { ...POST_OPTS, ...(kb ? { reply_markup: kb } : {}) }),
+  ).catch((err) => {
+    if (err instanceof GrammyError && /message is not modified/i.test(err.description)) return;
+    logger.warn({ err, ...log }, "refresh channel post failed");
+  });
+}
+
 /** Guruhdagi zakaz xabari holatiga qarab: matn + tugmalar. */
 export async function renderGroupOrder(orderId: number): Promise<{ chatId: number; messageId: number; text: string; urls: string[] } | null> {
   const o = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { user: true, seller: true, contacts: { include: { user: true }, orderBy: { createdAt: "asc" } } },
+    include: { user: true, contacts: { include: { user: true }, orderBy: { createdAt: "asc" } } },
   });
   if (!o?.groupChatId || !o.groupMessageId) return null;
   const category = await getCategory(o.categoryId);
@@ -146,41 +150,7 @@ export async function renderGroupOrder(orderId: number): Promise<{ chatId: numbe
 export async function refreshGroupOrder(api: Api, orderId: number): Promise<void> {
   const r = await renderGroupOrder(orderId);
   if (!r) return;
-  await withClientButton(r.urls, t(config.GROUP_LOCALE, "btn-contact-client"), (kb) =>
-    api.editMessageText(r.chatId, r.messageId, r.text, {
-      parse_mode: "HTML",
-      link_preview_options: { is_disabled: true },
-      ...(kb ? { reply_markup: kb } : {}),
-    }),
-  ).catch((err) => {
-      if (err instanceof GrammyError && /message is not modified/i.test(err.description)) return;
-      logger.warn({ err, orderId }, "refresh group order failed");
-    });
-}
-
-/** «📞 Mijoz bilan bog'lanish» bosgan foydalanuvchini yozib qo'yadi. Yangi bo'lsa true. */
-export async function addContact(orderId: number, userId: bigint): Promise<boolean> {
-  const res = await prisma.orderContact.createMany({ data: [{ orderId, userId }], skipDuplicates: true });
-  return res.count === 1;
-}
-
-
-export async function markCancelledInGroup(api: Api, o: Order): Promise<void> {
-  await refreshGroupOrder(api, o.id);
-}
-
-/** Xabarni «yozish» tugmasi bilan yuboradi; tg://user tugmasi taqiqlansa — tugmasiz. Yetib borsa true. */
-export async function sendWithChatButton(api: Api, chatId: number, text: string, label: string, url: string): Promise<boolean> {
-  const opts = { parse_mode: "HTML" as const, link_preview_options: { is_disabled: true } };
-  try {
-    await api.sendMessage(chatId, text, { ...opts, reply_markup: new InlineKeyboard().url(label, url) });
-    return true;
-  } catch (err) {
-    if (err instanceof GrammyError && /BUTTON_USER_PRIVACY|BUTTON_URL_INVALID/i.test(err.description)) {
-      return api.sendMessage(chatId, text, opts).then(() => true, () => false);
-    }
-    return false; // "bot was blocked" / "chat not found" — botga /start bosmagan
-  }
+  await editPost(api, r.chatId, r.messageId, r.text, r.urls, { orderId });
 }
 
 /**
@@ -197,16 +167,4 @@ export async function sendClientContact(api: Api, toUserId: number, orderId: num
     () => true,
     () => false,
   );
-}
-
-/** Guruhdan bosilganda yuborilgan kontaktlar: /start ow_<id> ikkinchi marta yubormasligi uchun. */
-const recentContactDm = new Map<string, number>();
-export function rememberContactDm(userId: number, orderId: number): void {
-  const now = Date.now();
-  for (const [k, at] of recentContactDm) if (now - at > 120_000) recentContactDm.delete(k);
-  recentContactDm.set(`${userId}:${orderId}`, now);
-}
-export function contactDmRecentlySent(userId: number, orderId: number): boolean {
-  const at = recentContactDm.get(`${userId}:${orderId}`);
-  return at !== undefined && Date.now() - at < 120_000;
 }

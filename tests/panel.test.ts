@@ -448,4 +448,16 @@ describe.skipIf(!DB)("web panel", () => {
     expect(await svc.tradeinEnabled()).toBe(false);
     expect((await post("/tradein/toggle", {}, "https://evil.example")).status).toBe(403);
   });
+
+  it("X-Forwarded-For ni almashtirib parol taxmin qilishning cheklovidan qochib bo'lmaydi", async () => {
+    const tryLogin = (ip: string) =>
+      app.request(`${ORIGIN}/login`, {
+        method: "POST",
+        headers: { origin: ORIGIN, "x-forwarded-for": ip, "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ password: "xato" }),
+      });
+    for (let i = 0; i < 6; i++) await tryLogin(`10.0.0.${i}`);
+    const res = await tryLogin("10.0.0.99");
+    expect(decodeURIComponent(res.headers.get("location") ?? "")).toContain("Juda ko'p urinish");
+  });
 });

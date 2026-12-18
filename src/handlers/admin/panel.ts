@@ -7,7 +7,7 @@ import { logger } from "../../logger.ts";
 import { categories, categoryLabel, getCategory, invalidateCatalog } from "../../services/catalog.ts";
 import { startOfTashkentDay } from "../../services/orders.ts";
 import { getSetting, setSetting, SETTING_KEYS, type SettingKey } from "../../services/settings.ts";
-import { findUsers, setBanned } from "../../services/users.ts";
+import { addAdmin, findUsers, removeAdmin, setBanned } from "../../services/users.ts";
 import { checkGroupRights } from "../group.ts";
 
 // Admin panel. Matnlar faqat o'zbek (lotin) tilida — bu ichki vosita.
@@ -324,14 +324,19 @@ adm.callbackQuery("a:st", async (ctx) => {
     ["30 kun", new Date(today.getTime() - 29 * 864e5)],
   ];
   const lines = ["📊 <b>Statistika</b>", ""];
-  for (const [label, from] of periods) {
-    const created = { createdAt: { gte: from } };
-    const [users, orders, taken, sold] = await Promise.all([
-      prisma.user.count({ where: { ...created, orders: { some: {} } } }),
-      prisma.order.count({ where: { ...created, status: { not: "cancelled" } } }),
-      prisma.order.count({ where: { ...created, status: { in: ["taken", "sold"] } } }),
-      prisma.order.count({ where: { ...created, status: "sold" } }),
-    ]);
+  const counts = await Promise.all(
+    periods.map(([, from]) => {
+      const created = { createdAt: { gte: from } };
+      return Promise.all([
+        prisma.user.count({ where: { ...created, orders: { some: {} } } }),
+        prisma.order.count({ where: { ...created, status: { not: "cancelled" } } }),
+        prisma.order.count({ where: { ...created, status: { in: ["taken", "sold"] } } }),
+        prisma.order.count({ where: { ...created, status: "sold" } }),
+      ]);
+    }),
+  );
+  for (const [i, [label]] of periods.entries()) {
+    const [users, orders, taken, sold] = counts[i];
     const pct = orders ? Math.round((taken / orders) * 100) : 0;
     lines.push(`<b>${label}:</b> 👤 ${users} yangi mijoz · 📦 ${orders} zakaz · 🤝 ${taken} qabul qilingan (${pct}%) · 🎉 ${sold} sotildi`);
   }
@@ -356,10 +361,10 @@ adm.callbackQuery("a:st", async (ctx) => {
   });
   if (sellers.length) {
     lines.push("", "<b>Eng faol sotuvchilar (30 kun):</b>");
-    for (const s of sellers) {
-      const u = await prisma.user.findUnique({ where: { id: s.sellerId! } });
-      lines.push(`${escapeHtml(u?.fullName ?? String(s.sellerId))}: ${s._count}`);
-    }
+    const names = new Map(
+      (await prisma.user.findMany({ where: { id: { in: sellers.map((s) => s.sellerId!) } }, select: { id: true, fullName: true } })).map((u) => [String(u.id), u.fullName]),
+    );
+    for (const s of sellers) lines.push(`${escapeHtml(names.get(String(s.sellerId)) ?? String(s.sellerId))}: ${s._count}`);
   }
   await render(ctx, lines.join("\n"), back());
 });
@@ -372,7 +377,7 @@ adm.command("addadmin", async (ctx) => {
     await ctx.reply("Foydalanish: /addadmin <telegram_id>. Odam avval botga /start bosgan bo'lishi kerak.");
     return;
   }
-  await prisma.admin.upsert({ where: { userId: BigInt(id) }, create: { userId: BigInt(id) }, update: {} });
+  await addAdmin(BigInt(id));
   await ctx.reply("✅ Admin qo'shildi.");
 });
 
@@ -382,7 +387,7 @@ adm.command("deladmin", async (ctx) => {
     await ctx.reply("Foydalanish: /deladmin <telegram_id>");
     return;
   }
-  await prisma.admin.deleteMany({ where: { userId: BigInt(id) } });
+  await removeAdmin(BigInt(id));
   await ctx.reply("✅ Olib tashlandi (.env dagi ADMIN_IDS bundan mustasno).");
 });
 
